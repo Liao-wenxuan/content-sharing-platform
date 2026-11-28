@@ -593,6 +593,36 @@ watch(activeTab, (tab, prev) => {
   if (prev === 'comments' && tab !== 'comments') commentsLoaded.value = false
 })
 
+// ===== tab 切换的位置稳定 =====
+// 内容区高度在「瀑布流 1500px ↔ loading 320px」之间骤变，
+// 文档总高一旦缩到「当前滚动位置 + 视口」以内，浏览器会把 scrollTop
+// 往回压（最坏直接归零），视觉上就是整页上下晃。
+//
+// 两层防线：
+// 1. 高度锁定 —— 切换瞬间把旧面板的实际高度借给新面板当 min-height，
+//    文档总高全程不缩，滚动位置天然稳定；数据到达后内容自然撑开
+//    （只会变高、不会变矮），锁定值留着不碍事，等下次切换时再刷新。
+//    副作用：从高内容切到空态时面板下半段留白，空态本身居中显示，
+//    比整页跳动体感好得多。
+// 2. 滚动锚定兜底 —— 以 tabs 栏为锚，切换前后它相对视口的位置必须
+//    一致，差多少补多少（瞬时修正；文档没塌时它才是主力）。
+const panelRef = ref<HTMLElement | null>(null)
+const panelLockedMinHeight = ref(0)
+const tabsRef = ref<{ $el?: HTMLElement } | null>(null)
+
+watch(activeTab, async () => {
+  // pre-flush 阶段旧面板还在 DOM 里，正好量它的高度
+  const el = panelRef.value
+  if (el) panelLockedMinHeight.value = el.offsetHeight
+
+  const tabsEl = tabsRef.value?.$el
+  if (!tabsEl) return
+  const topBefore = tabsEl.getBoundingClientRect().top
+  await nextTick()
+  const delta = tabsEl.getBoundingClientRect().top - topBefore
+  if (Math.abs(delta) > 1) window.scrollBy(0, Math.round(delta))
+})
+
 // ===== 笔记栏 / 收藏栏 / 赞过栏共用同一套卡片网格 =====
 // FavoritedPost / LikedPost 都继承自 Post，所以同一个 v-for 能渲染三种列表，
 // 不用把网格模板抄三份（抄了就一定会各自漂移）
@@ -670,9 +700,7 @@ onBeforeUnmount(() => {
   gridObserver?.disconnect()
   gridObserver = null
 })
-/** 只有「笔记」和「收藏」两栏有右侧控制条，其余 tab 不用留空行 */
-const showTabsBar = computed(() => activeTab.value === 'posts' || isFavTab.value)
-
+/** tab 标题带上数量（本人视角才有数字，别人的收藏/评论看不到） */
 function tabLabel(tab: { key: TabKey; label: string }): string {
   if (tab.key === 'posts') return `${tab.label} ${total.value}`
   if (tab.key === 'favorites' && isOwner.value && favLoaded.value) {
@@ -883,7 +911,12 @@ watch(activeScope, async (scope) => {
             写在那里的东西会被静默丢弃 —— 公开/私密/合集 切换器因此一直没显示过。
             改成 tabs 上方自己一行，右对齐，不依赖任何插槽。
           -->
-          <div v-if="showTabsBar" class="tabs-bar">
+          <!-- ⚠️ 这一行必须常驻，不能 v-if 掉。
+               控制条只在笔记/收藏 tab 有内容，但整行移除会让 tabs
+               上下位移约 60px（24 margin + 24 控件 + 12 margin）——
+               这就是切 tab 时页面上下晃的主要来源。
+               行保留、高度固定，tabs 的位置在任何 tab 下都纹丝不动。 -->
+          <div class="tabs-bar">
             <el-radio-group v-if="activeTab === 'posts'" v-model="activeScope" size="small">
               <el-radio-button v-for="s in scopes" :key="s.key" :value="s.key">
                 {{ s.label }}
@@ -908,7 +941,7 @@ watch(activeScope, async (scope) => {
             </div>
           </div>
 
-          <el-tabs v-model="activeTab" class="content-tabs">
+          <el-tabs ref="tabsRef" v-model="activeTab" class="content-tabs">
             <el-tab-pane
               v-for="tab in tabs"
               :key="tab.key"
@@ -920,7 +953,16 @@ watch(activeScope, async (scope) => {
           <!-- 收藏 / 赞过 / 评论都只对本人开放：别人看只给「私密」占位，
                不能给空列表 —— 空列表会让人以为对方一条都没有 -->
           <!-- 内容收进有边界的面板：空态不再孤零零漂在纯色背景里 -->
-          <div class="content-panel">
+          <!-- :key 让面板在切 tab 时重建，配合 panel-in 动画做内容淡入。
+               tab 内部的 loading→数据 到达不换 key，不会二次闪烁。
+               min-height 由切换瞬间的旧面板高度锁入（见 watch(activeTab) 注释），
+               文档不塌，滚动位置就不被浏览器压走 -->
+          <div
+            ref="panelRef"
+            :key="activeTab"
+            class="content-panel"
+            :style="panelLockedMinHeight ? { minHeight: `${panelLockedMinHeight}px` } : undefined"
+          >
             <EmptyState
               v-if="showFavPrivate"
               icon="🔒"
@@ -1622,6 +1664,20 @@ watch(activeScope, async (scope) => {
   border: 1px solid var(--border-soft);
   border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--surface-1) 55%, transparent);
+  /* tab 切换时整个面板以 :key 重建，入场给一个短促的淡入上移，
+     内容替换不再是无过渡的硬切（reduced-motion 由 motion.css 全局兜底） */
+  animation: panel-in var(--dur-standard) var(--ease-out-expo);
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 /* 单个空态元素用 margin:auto 在 flex 列里水平垂直居中；
@@ -1635,13 +1691,16 @@ watch(activeScope, async (scope) => {
   margin-top: 24px;
 }
 
-/* tab 右侧的控制条：Element Plus 2.14 的 el-tabs 没有 extra 插槽，只能自己占一行 */
+/* tab 右侧的控制条：Element Plus 2.14 的 el-tabs 没有 extra 插槽，只能自己占一行。
+   行常驻（控件按 tab 显隐），min-height 锁定 —— 若整行 v-if 掉，
+   切到评论/赞过时 tabs 会整体上移一行，切回来再落下，页面跟着晃。 */
 .tabs-bar {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
   margin-top: 24px;
+  min-height: 24px;
 }
 
 /* 有了控制条，tabs 自身的上边距让出来，否则两者贴太近 */

@@ -38,6 +38,13 @@ vi.mock('@/api/follows', () => ({
 }))
 vi.mock('@/api/auth', () => ({ authApi: { updateProfile: vi.fn() } }))
 vi.mock('@/api/uploads', () => ({ uploadImage: vi.fn() }))
+vi.mock('@/api/comments', () => ({
+  commentsApi: {
+    listMine: vi
+      .fn()
+      .mockResolvedValue({ list: [], pagination: { page: 1, pageSize: 50, total: 0 } })
+  }
+}))
 vi.mock('@/utils/imageCompress', () => ({
   compressImage: vi.fn(async () => ({
     blob: new Blob([new Uint8Array(4)], { type: 'image/webp' }),
@@ -359,5 +366,49 @@ describe('上传头像', () => {
     expect(w.text()).toContain('只能上传图片文件')
     // 没上传成功就不该回填链接
     expect(inputValue(w, 1)).toBe('/uploads/old-avatar.png')
+  })
+})
+
+describe('tab 切换的页面稳定', () => {
+  /**
+   * 切到指定 tab。
+   * 测试环境不注册 Element Plus，el-tabs 只是占位 stub，没有可点的 tab 头；
+   * 真实浏览器的点击链路已由 Playwright 探针验证（Δ=0px），这里锁的是
+   * 「状态驱动下的结构稳定性」。
+   */
+  async function switchTab(w: ReturnType<typeof mountView>, key: string) {
+    ;(w.vm as unknown as { activeTab: string }).activeTab = key
+    await flushPromises()
+  }
+
+  it('控制条常驻：切到评论/赞过后 tabs-bar 仍在，tabs 不再上下位移', async () => {
+    // 之前 tabs-bar 只在笔记/收藏 tab 渲染，切 tab 时整行消失，
+    // tabs 整体上移约 60px 再落回来 —— 页面跟着晃。
+    vi.mocked(favoritesApi.list).mockResolvedValue({
+      list: [],
+      pagination: { page: 1, pageSize: 50, total: 0, hasMore: false }
+    } as never)
+    const w = mountView()
+    await flushPromises()
+
+    expect(w.find('.tabs-bar').exists()).toBe(true)
+    await switchTab(w, 'comments')
+    expect(w.find('.tabs-bar').exists()).toBe(true)
+    await switchTab(w, 'likes')
+    expect(w.find('.tabs-bar').exists()).toBe(true)
+    // 内容面板在切换后依然渲染（:key 重建而非卸载区域塌陷）
+    expect(w.find('.content-panel').exists()).toBe(true)
+  })
+
+  it('切换后面板高度锁定：jsdom 无布局时退化为不设 min-height，不报错', async () => {
+    // 锁定值来自旧面板的 offsetHeight，jsdom 里恒为 0 —— 正好覆盖「读不到高度
+    // 就不锁」的分支，保证真实浏览器之外的环境不会拿到一个 minHeight: 0px 的坏样式
+    const w = mountView()
+    await flushPromises()
+    await switchTab(w, 'comments')
+    const panel = w.find('.content-panel')
+    expect(panel.exists()).toBe(true)
+    const style = panel.attributes('style') ?? ''
+    expect(style).not.toContain('min-height: 0px')
   })
 })
