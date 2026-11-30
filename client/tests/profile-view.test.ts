@@ -71,13 +71,14 @@ vi.mock('@/utils/element', () => ({
 }))
 
 const push = vi.fn()
+const back = vi.fn()
 const route = {
   params: { id: 'me' } as Record<string, string>,
   query: {} as Record<string, string>
 }
 vi.mock('vue-router', () => ({
   useRoute: () => route,
-  useRouter: () => ({ push })
+  useRouter: () => ({ push, back })
 }))
 
 const ME = {
@@ -480,5 +481,58 @@ describe('个人简介与关注粉丝入口', () => {
     expect(push).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'follow-list', query: { tab: 'following' } })
     )
+  })
+})
+
+describe('别人主页的返回入口', () => {
+  /** 别人的主页：route 换成对方 id，资料也换成对方 */
+  function mountOtherProfile() {
+    route.params.id = '42'
+    vi.mocked(postsApi.getUserPosts).mockResolvedValue({
+      user: { id: 42, nickname: '别人', avatar: null, cover: null, bio: '' },
+      list: [],
+      total: 0
+    } as never)
+    return mountView()
+  }
+
+  it('别人的主页有返回钮，自己的主页没有', async () => {
+    const other = mountOtherProfile()
+    await flushPromises()
+    expect(other.find('.cover-back').exists()).toBe(true)
+    other.unmount()
+
+    route.params.id = 'me'
+    vi.mocked(postsApi.getMyPosts).mockResolvedValue({ user: ME, list: [], total: 0 } as never)
+    const mine = mountView()
+    await flushPromises()
+    expect(mine.find('.cover-back').exists()).toBe(false)
+  })
+
+  it('有历史栈时返回上一页，不是一律丢回首页', async () => {
+    const w = mountOtherProfile()
+    await flushPromises()
+
+    // jsdom 的 history.length 恒为 1，手动造一个「有来处」的历史栈
+    const lenSpy = vi.spyOn(window.history, 'length', 'get').mockReturnValue(2)
+    await w.find('.cover-back').trigger('click')
+    await flushPromises()
+
+    expect(back).toHaveBeenCalledTimes(1)
+    expect(push).not.toHaveBeenCalled()
+    lenSpy.mockRestore()
+  })
+
+  it('直接打开链接（无历史栈）时兜底回首页，不把人送出站', async () => {
+    const w = mountOtherProfile()
+    await flushPromises()
+
+    const lenSpy = vi.spyOn(window.history, 'length', 'get').mockReturnValue(1)
+    await w.find('.cover-back').trigger('click')
+    await flushPromises()
+
+    expect(back).not.toHaveBeenCalled()
+    expect(push).toHaveBeenCalledWith('/')
+    lenSpy.mockRestore()
   })
 })

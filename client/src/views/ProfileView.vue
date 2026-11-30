@@ -21,7 +21,8 @@ import {
   Camera,
   Loading,
   User,
-  ArrowRight
+  ArrowRight,
+  ArrowLeft
 } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 import { authApi } from '@/api/auth'
@@ -325,6 +326,20 @@ function goFollowList(tab: 'followers' | 'following') {
   const id = profileUser.value?.id
   if (!id) return
   router.push({ name: 'follow-list', params: { id: String(id) }, query: { tab } })
+}
+
+/**
+ * 别人的主页是「路过」的页面：从搜索、笔记详情、关注列表点进来，
+ * 却没有返回入口，手机上只能靠浏览器的返回键（几乎没人发现）。
+ *
+ * 优先 back 回到真正的来处（搜索结果 / 详情页 / 列表），而不是一律 push('/')——
+ * 那会把人丢回首页，刚才在找谁全忘了。
+ * 直接拿链接打开（没有历史栈）时 back 会跳出站点，所以兜底回首页。
+ * 与 LoginView / NotFoundView 的 goBack 同一套判断。
+ */
+function goBack() {
+  if (window.history.length > 1) router.back()
+  else router.push('/')
 }
 
 /**
@@ -790,6 +805,18 @@ watch(activeScope, async (scope) => {
       <!-- 默认背景图常驻：没有用户封面时显示默认图，有了封面 <img> 会盖在上面 -->
       <div class="profile-cover">
         <img v-if="profileUser.cover" :src="profileUser.cover" alt="主页封面" />
+        <!-- 别人的主页才需要返回：这是「路过」的页面，得有来路可回。
+             本人的主页是导航常驻项，再加返回钮反而是噪声。 -->
+        <button
+          v-if="!isOwner"
+          type="button"
+          class="cover-back"
+          aria-label="返回上一页"
+          title="返回上一页"
+          @click="goBack"
+        >
+          <el-icon><component :is="ArrowLeft" /></el-icon>
+        </button>
         <button
           v-if="isOwner"
           type="button"
@@ -1423,6 +1450,45 @@ watch(activeScope, async (scope) => {
      伪元素默认绘制在普通流内容之上，img 不提层的话网格会浮在用户照片上。 */
   position: relative;
   z-index: 1;
+}
+
+/* 返回钮：压在封面左上角的玻璃圆钮，和右上角的封面编辑钮对称。
+   只在别人的主页出现——那才是需要「回到来处」的路过页。 */
+.cover-back {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  font-size: var(--fs-lg);
+  color: var(--foreground);
+  background: var(--glass-bg-strong);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  opacity: 0.82;
+  backdrop-filter: blur(6px);
+  transition:
+    opacity 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+.cover-back:hover {
+  opacity: 1;
+  color: var(--accent-foreground);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.cover-back:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* 默认封面图常驻在背景上（内联 background-image），用户封面 <img> 会盖住它；

@@ -1,6 +1,6 @@
 {
-  "capturedAt": "2026-11-30T07:12:33.612Z",
-  "clientSrcHash": "703b8724783350694d6ed39beb545e22df2211d4501d76e0b7825823b2095b99",
+  "capturedAt": "2026-11-30T07:30:34.309Z",
+  "clientSrcHash": "bbc41321daf5002305e9f6a10a95b570f67a077405043cfb758bcb83d606e8c8",
   "shots": [
     {
       "file": "01-home.jpeg",
@@ -20,7 +20,7 @@
     },
     {
       "file": "06-home-logged-in.jpeg",
-      "bytes": 235868
+      "bytes": 235899
     },
     {
       "file": "07-publish.png",
@@ -28,7 +28,7 @@
     },
     {
       "file": "08-profile.jpeg",
-      "bytes": 191049
+      "bytes": 191023
     },
     {
       "file": "09-messages.png",
@@ -56,7 +56,7 @@
     },
     {
       "file": "16-detail-comments.jpeg",
-      "bytes": 171682
+      "bytes": 171642
     },
     {
       "file": "26-feed-recommend.jpeg",
@@ -68,11 +68,11 @@
     },
     {
       "file": "28-image-compress.png",
-      "bytes": 95554
+      "bytes": 95584
     },
     {
       "file": "29-reveal-stagger.png",
-      "bytes": 725217
+      "bytes": 724673
     },
     {
       "file": "30-reveal-done.png",
@@ -97,6 +97,10 @@
     {
       "file": "follow-stat-card.png",
       "bytes": 151242
+    },
+    {
+      "file": "profile-back-button.png",
+      "bytes": 181359
     },
     {
       "file": "profile-tab-stability.png",
