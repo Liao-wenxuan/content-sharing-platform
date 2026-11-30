@@ -39,6 +39,16 @@ export function initSchema(db: Database.Database): void {
     console.log('[DB] Migrated: users.notify_prefs added')
   }
 
+  // ===== 个人简介 =====
+  //
+  // 关注/粉丝列表要显示「这个人是谁」——只有昵称和笔记数不足以决定要不要回关。
+  // bio 只在列表行和资料卡里读，不做检索，所以直接加列而不是建表。
+  // NULL = 没填，前端按「这个人很懒，什么都没写」兜底，老用户零影响。
+  if (!userCols.has('bio')) {
+    db.exec('ALTER TABLE users ADD COLUMN bio TEXT')
+    console.log('[DB] Migrated: users.bio added')
+  }
+
   // ===== 列表缩略图 =====
   //
   // 为什么单独一列而不是把 image_urls 改成对象数组：

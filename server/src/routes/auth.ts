@@ -61,7 +61,7 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
     // 7. 返回
     res.status(201).json({
       accessToken: token,
-      userInfo: { id: userId, email, nickname, avatar: null }
+      userInfo: { id: userId, email, nickname, avatar: null, cover: null, bio: '' }
     })
   } catch (err: any) {
     console.error('[Register Error]', err)
@@ -106,7 +106,8 @@ router.post('/login', authLimiter, async (req: Request, res: Response) => {
         email: user.email,
         nickname: user.nickname,
         avatar: user.avatar,
-        cover: user.cover
+        cover: user.cover,
+        bio: user.bio || ''
       }
     })
   } catch (err: any) {
@@ -125,7 +126,7 @@ router.get('/me', requireAuth, (req: Request, res: Response) => {
     }
 
     const user = db
-      .prepare('SELECT id, email, nickname, avatar, cover FROM users WHERE id = ?')
+      .prepare('SELECT id, email, nickname, avatar, cover, bio FROM users WHERE id = ?')
       .get(userId) as any
 
     if (!user) {
@@ -137,7 +138,8 @@ router.get('/me', requireAuth, (req: Request, res: Response) => {
       email: user.email,
       nickname: user.nickname,
       avatar: user.avatar,
-      cover: user.cover
+      cover: user.cover,
+      bio: user.bio || ''
     })
   } catch (err: any) {
     console.error('[Get Me Error]', err)

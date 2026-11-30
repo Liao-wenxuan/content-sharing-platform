@@ -301,3 +301,64 @@ describe('关注流 GET /api/posts/feed?channel=follow', () => {
     expect(ids).toContain(cPostId)
   })
 })
+
+describe('关注列表的展示字段与批量取关', () => {
+  it('列表项一次给全：bio / followerCount / isFollowedBy / followedAt', async () => {
+    // A 关注了 B（beforeAll 里建的），B 没关注 A → isFollowedBy 为 false
+    const res = await request(app)
+      .get(`/api/users/${bId}/following`)
+      .set('Authorization', `Bearer ${bToken}`)
+    expect(res.status).toBe(200)
+    const item = res.body.list.find((u: any) => u.id === aId)
+    expect(item).toBeDefined()
+    expect(item).toHaveProperty('bio')
+    expect(typeof item.followerCount).toBe('number')
+    expect(typeof item.isFollowedBy).toBe('boolean')
+    // ISO 格式，前端 formatRelative 才能跨浏览器解析
+    expect(item.followedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+  })
+
+  it('未登录时互关标记也是 false，不会误显示为互关', async () => {
+    const res = await request(app).get(`/api/users/${bId}/following`)
+    expect(res.status).toBe(200)
+    for (const item of res.body.list) {
+      expect(item.isFollowing).toBe(false)
+      expect(item.isFollowedBy).toBe(false)
+    }
+  })
+
+  it('批量取关：一次请求删多条，返回真实删除数', async () => {
+    // C 关注 A、B 关注 A；让 A 一次性取关这两人
+    await request(app).post(`/api/users/${bId}/follow`).set('Authorization', `Bearer ${aToken}`)
+    const res = await request(app)
+      .post('/api/users/follows/batch-unfollow')
+      .set('Authorization', `Bearer ${aToken}`)
+      .send({ ids: [bId, cId] })
+    expect(res.status).toBe(200)
+    expect(res.body.removed).toBeGreaterThanOrEqual(1)
+
+    const list = await request(app)
+      .get(`/api/users/${aId}/following`)
+      .set('Authorization', `Bearer ${aToken}`)
+    const ids = list.body.list.map((u: any) => u.id)
+    expect(ids).not.toContain(bId)
+    expect(ids).not.toContain(cId)
+  })
+
+  it('批量取关拒绝空数组、非数字 id 和超过 50 人', async () => {
+    const base = request(app)
+      .post('/api/users/follows/batch-unfollow')
+      .set('Authorization', `Bearer ${aToken}`)
+
+    expect((await base.send({ ids: [] })).status).toBe(400)
+    expect((await base.send({ ids: ['x'] })).status).toBe(400)
+    expect((await base.send({ ids: Array.from({ length: 51 }, (_, i) => i + 1) })).status).toBe(400)
+  })
+
+  it('未登录批量取关返回 401', async () => {
+    const res = await request(app)
+      .post('/api/users/follows/batch-unfollow')
+      .send({ ids: [bId] })
+    expect(res.status).toBe(401)
+  })
+})

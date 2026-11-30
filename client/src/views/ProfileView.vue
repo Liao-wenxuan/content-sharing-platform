@@ -13,7 +13,16 @@ import { ref, onMounted, onBeforeUnmount, watch, computed, nextTick } from 'vue'
 import { GAP, computeColCount, distributeToColumns } from '@/utils/masonry'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from '@/utils/element'
-import { Star, ChatDotRound, Edit, Plus, Camera, Loading } from '@element-plus/icons-vue'
+import {
+  Star,
+  ChatDotRound,
+  Edit,
+  Plus,
+  Camera,
+  Loading,
+  User,
+  ArrowRight
+} from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 import { authApi } from '@/api/auth'
 import { postsApi, type Post, type LikedPost } from '@/api/posts'
@@ -43,6 +52,7 @@ const profileUser = ref<{
   nickname: string
   avatar: string | null
   cover: string | null
+  bio?: string
 } | null>(null)
 const posts = ref<Post[]>([])
 const loading = ref(false)
@@ -159,6 +169,9 @@ const showEditModal = ref(false)
 const editNickname = ref('')
 const editAvatar = ref('')
 const editCover = ref('')
+const editBio = ref('')
+/** 与后端 users.ts 的 BIO_MAX_LENGTH 保持一致，前后端同时拦 */
+const BIO_MAX_LENGTH = 100
 const editSubmitting = ref(false)
 const editError = ref('')
 
@@ -402,6 +415,7 @@ function openEdit() {
   editNickname.value = profileUser.value.nickname
   editAvatar.value = profileUser.value.avatar || ''
   editCover.value = profileUser.value.cover || ''
+  editBio.value = profileUser.value.bio || ''
   editError.value = ''
   avatarField.reset()
   coverField.reset()
@@ -455,6 +469,10 @@ async function submitEdit() {
     editError.value = '封面链接格式不对，需要 http(s) 开头的图片地址'
     return
   }
+  if (editBio.value.length > BIO_MAX_LENGTH) {
+    editError.value = `简介不能超过 ${BIO_MAX_LENGTH} 字`
+    return
+  }
 
   // 还在上传就保存，存下去的是空链接
   if (avatarField.uploading.value || coverField.uploading.value) {
@@ -468,20 +486,23 @@ async function submitEdit() {
     const updated = await authApi.updateProfile({
       nickname,
       avatar: editAvatar.value.trim() || null,
-      cover: editCover.value.trim() || null
+      cover: editCover.value.trim() || null,
+      bio: editBio.value.trim() || null
     })
 
     profileUser.value = {
       id: updated.id,
       nickname: updated.nickname,
       avatar: updated.avatar,
-      cover: updated.cover
+      cover: updated.cover,
+      bio: updated.bio || ''
     }
     auth.user = {
       ...auth.user!,
       nickname: updated.nickname,
       avatar: updated.avatar,
-      cover: updated.cover
+      cover: updated.cover,
+      bio: updated.bio || ''
     }
 
     closeEdit()
@@ -888,14 +909,35 @@ watch(activeScope, async (scope) => {
                   </span>
                 </div>
 
+                <!-- 简介：关注/粉丝列表里也展示同一句话，资料卡是它的「家」 -->
+                <p v-if="profileUser.bio" class="profile-bio">{{ profileUser.bio }}</p>
+
+                <!-- 关注/粉丝做成带图标的卡片入口：数字不再是纯文本，
+                     hover 抬起 + 箭头提示可点，一眼看出这里能进去 -->
                 <div class="stats">
-                  <button type="button" class="stat stat-link" @click="goFollowList('following')">
-                    <b>{{ followingCount }}</b> 关注
+                  <button
+                    type="button"
+                    class="stat stat-link stat-card"
+                    :aria-label="`查看${isOwner ? '我的' : 'TA 的'}关注列表`"
+                    @click="goFollowList('following')"
+                  >
+                    <el-icon class="stat-icon"><component :is="User" /></el-icon>
+                    <b>{{ followingCount }}</b>
+                    <span class="stat-label">关注</span>
+                    <el-icon class="stat-arrow"><component :is="ArrowRight" /></el-icon>
                   </button>
-                  <button type="button" class="stat stat-link" @click="goFollowList('followers')">
-                    <b>{{ followerCount }}</b> 粉丝
+                  <button
+                    type="button"
+                    class="stat stat-link stat-card"
+                    :aria-label="`查看${isOwner ? '我的' : 'TA 的'}粉丝列表`"
+                    @click="goFollowList('followers')"
+                  >
+                    <el-icon class="stat-icon"><component :is="Star" /></el-icon>
+                    <b>{{ followerCount }}</b>
+                    <span class="stat-label">粉丝</span>
+                    <el-icon class="stat-arrow"><component :is="ArrowRight" /></el-icon>
                   </button>
-                  <span class="stat"
+                  <span class="stat stat-static"
                     ><b>{{ likeCountTotal }}</b> 获赞与收藏</span
                   >
                 </div>
@@ -1237,6 +1279,19 @@ watch(activeScope, async (scope) => {
             </div>
           </div>
         </el-form-item>
+
+        <!-- 简介：关注/粉丝列表里唯一能说明「这人是谁」的字段，留空显示兜底文案。
+             放在最后，避免打乱昵称/头像/封面三个输入框的既有顺序 -->
+        <el-form-item label="简介">
+          <el-input
+            v-model="editBio"
+            type="textarea"
+            :rows="2"
+            :maxlength="BIO_MAX_LENGTH"
+            show-word-limit
+            placeholder="一句话介绍一下自己"
+          />
+        </el-form-item>
       </el-form>
 
       <template #footer>
@@ -1536,6 +1591,16 @@ watch(activeScope, async (scope) => {
   color: var(--muted-foreground);
 }
 
+/* 个人简介：资料卡上生物信息，关注/粉丝列表里复用同一句话 */
+.profile-bio {
+  margin: 12px 0 0;
+  max-width: 640px;
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+  color: var(--muted-foreground);
+  white-space: pre-wrap;
+}
+
 /* ===== 个性徽章（2026-11-26）=====
    数据达标才显示，砖红描边 + hover 抬起，和全站强调色同源。 */
 .badges {
@@ -1608,30 +1673,77 @@ watch(activeScope, async (scope) => {
   font-variant-numeric: tabular-nums;
 }
 
-/* 关注 / 粉丝可点：2026-11-26 起给明确的 hover 反馈
-   （数字变砖红 + 整块轻抬），让「这个能点」一眼看得出，不用猜。 */
-.stat-link {
-  padding: 6px 10px;
-  margin: -6px -10px;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
+/*
+ * 关注 / 粉丝卡片入口（2026-11-30）
+ * 之前是「5 关注  2 粉丝」两个纯文本，可点不可点全靠猜。
+ * 现在做成真正的小卡片：图标定语义、箭头提示可去、hover 抬起 + 描边点亮。
+ * 注意 stat-card 同时带 stat 类，这里的 padding/border 必须覆盖
+ * 上面 .stats .stat 的边框规则（同特异性，靠顺序取胜）。
+ */
+.stats .stat-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: -6px 10px -6px 0;
+  padding: 7px 13px;
+  border: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--surface-1) 60%, transparent);
   font: inherit;
-  color: inherit;
+  color: var(--muted-foreground);
   cursor: pointer;
   transition:
     background-color 0.18s ease,
+    border-color 0.18s ease,
     transform 0.18s var(--ease-out-expo, ease);
 }
-.stat-link:hover {
+
+.stat-card .stat-icon {
+  font-size: var(--fs-md);
+  color: var(--muted-foreground);
+  transition: color 0.18s ease;
+}
+
+.stat-card b {
+  margin-right: 0;
+}
+
+.stat-arrow {
+  margin-left: 2px;
+  font-size: var(--fs-xs);
+  opacity: 0;
+  transform: translateX(-3px);
+  transition:
+    opacity 0.18s ease,
+    transform 0.18s var(--ease-out-expo, ease);
+}
+
+.stat-card:hover {
+  border-color: var(--accent);
   background: var(--accent-muted);
   transform: translateY(-2px);
 }
-.stat-link:hover b {
+
+.stat-card:hover b,
+.stat-card:hover .stat-icon {
   color: var(--accent);
 }
-.stat-link b {
-  transition: color 0.18s ease;
+
+.stat-card:hover .stat-arrow {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+/* 键盘可达：focus 也要看得见，不能只靠 hover */
+.stat-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* 获赞与收藏是统计，不是入口，保持纯展示 */
+.stat-static {
+  margin-left: auto;
 }
 
 .mutual-tag {
@@ -2082,6 +2194,19 @@ watch(activeScope, async (scope) => {
   .stats .stat {
     padding: 0 12px;
     font-size: var(--fs-xs);
+  }
+
+  .stats .stat-card {
+    margin: 0 6px 0 0;
+    padding: 6px 10px;
+  }
+
+  .stat-arrow {
+    display: none;
+  }
+
+  .stat-static {
+    margin-left: 0;
   }
 
   .content-panel {

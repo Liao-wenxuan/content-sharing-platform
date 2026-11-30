@@ -7,6 +7,7 @@ export interface User {
   nickname: string
   avatar: string | null
   cover: string | null
+  bio?: string
 }
 
 export const useAuthStore = defineStore(

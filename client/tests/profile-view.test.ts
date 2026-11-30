@@ -256,8 +256,8 @@ describe('打开编辑弹窗', () => {
 
     // 两个上传入口（头像 / 封面）
     expect(w.findAllComponents({ name: 'ElUploadStub' }).length).toBe(2)
-    // 三个输入框：昵称 + 头像链接 + 封面链接
-    expect(w.findAll('.input-stub').length).toBe(3)
+    // 四个输入框：昵称 + 头像链接 + 封面链接 + 简介
+    expect(w.findAll('.input-stub').length).toBe(4)
   })
 })
 
@@ -309,7 +309,8 @@ describe('保存前的拦截', () => {
     expect(authApi.updateProfile).toHaveBeenCalledWith({
       nickname: '旧昵称',
       avatar: null,
-      cover: '/uploads/old-cover.png'
+      cover: '/uploads/old-cover.png',
+      bio: null
     })
   })
 })
@@ -410,5 +411,74 @@ describe('tab 切换的页面稳定', () => {
     expect(panel.exists()).toBe(true)
     const style = panel.attributes('style') ?? ''
     expect(style).not.toContain('min-height: 0px')
+  })
+})
+
+describe('个人简介与关注粉丝入口', () => {
+  it('资料卡显示 bio；没有 bio 时不留一行空壳', async () => {
+    vi.mocked(postsApi.getMyPosts).mockResolvedValue({
+      user: { ...ME, bio: '写点代码，喝点咖啡' },
+      list: [],
+      total: 0
+    } as never)
+    const withBio = mountView()
+    await flushPromises()
+    expect(withBio.find('.profile-bio').text()).toBe('写点代码，喝点咖啡')
+    withBio.unmount()
+
+    vi.mocked(postsApi.getMyPosts).mockResolvedValue({ user: ME, list: [], total: 0 } as never)
+    const withoutBio = mountView()
+    await flushPromises()
+    expect(withoutBio.find('.profile-bio').exists()).toBe(false)
+  })
+
+  it('编辑弹窗回填已有简介，超长时在提交前拦下', async () => {
+    vi.mocked(postsApi.getMyPosts).mockResolvedValue({
+      user: { ...ME, bio: '旧简介' },
+      list: [],
+      total: 0
+    } as never)
+    const w = mountView()
+    await flushPromises()
+    await openEdit(w)
+
+    const bioInput = input(w, 3)
+    expect((bioInput.element as HTMLInputElement).value).toBe('旧简介')
+
+    await bioInput.setValue('很长'.repeat(60))
+    await save(w)
+    expect(authApi.updateProfile).not.toHaveBeenCalled()
+    expect(w.text()).toContain('简介不能超过 100 字')
+  })
+
+  it('保存简介后资料卡立即更新', async () => {
+    vi.mocked(authApi.updateProfile).mockResolvedValue({
+      ...ME,
+      bio: '新的简介'
+    } as never)
+    const w = mountView()
+    await flushPromises()
+    await openEdit(w)
+    await input(w, 3).setValue('新的简介')
+    await save(w)
+
+    expect(authApi.updateProfile).toHaveBeenCalledWith(expect.objectContaining({ bio: '新的简介' }))
+    expect(w.find('.profile-bio').text()).toBe('新的简介')
+  })
+
+  it('关注和粉丝是两张可点的卡片入口，各带明确的 aria-label', async () => {
+    const w = mountView()
+    await flushPromises()
+
+    const cards = w.findAll('.stat-card')
+    expect(cards).toHaveLength(2)
+    expect(cards[0].attributes('aria-label')).toContain('关注列表')
+    expect(cards[1].attributes('aria-label')).toContain('粉丝列表')
+
+    await cards[0].trigger('click')
+    await flushPromises()
+    expect(push).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'follow-list', query: { tab: 'following' } })
+    )
   })
 })

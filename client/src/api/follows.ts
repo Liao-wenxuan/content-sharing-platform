@@ -29,9 +29,15 @@ export interface FollowUser {
   id: number
   nickname: string
   avatar: string | null
+  bio: string
   postCount: number
+  followerCount: number
+  /** 关注发生的时间（服务端 DATETIME 字符串），用于「互关 3 天了」 */
+  followedAt: string
   /** 我是否关注了这个人 —— 列表里逐行给，省掉 N+1 请求 */
   isFollowing: boolean
+  /** 对方是否也关注了我 —— 互关标签的依据 */
+  isFollowedBy: boolean
 }
 
 export interface FollowListPage {
@@ -69,6 +75,15 @@ export const followsApi = {
   /** 这个人关注了谁 */
   following(userId: number, params: { page?: number; pageSize?: number } = {}) {
     return request.get<FollowListPage>(`/users/${userId}/following`, { params })
+  },
+
+  /**
+   * 批量取关。一次请求删完整批，避开单条 DELETE 的 20/min 限流
+   * （勾 20 个人逐条删必然撞 429，最后变成取关了一半的烂摊子）。
+   * 返回真正删掉的行数，前端据此校准计数。
+   */
+  batchUnfollow(ids: number[]) {
+    return request.post<{ removed: number }>('/users/follows/batch-unfollow', { ids })
   },
 
   /** 推荐关注（排除自己和已关注的人，按影响力排序） */

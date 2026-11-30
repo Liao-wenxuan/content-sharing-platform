@@ -19,6 +19,7 @@ export interface UserInfo {
   nickname: string
   avatar: string | null
   cover: string | null
+  bio?: string
 }
 
 export interface LoginResponse {
@@ -33,6 +34,7 @@ export interface UpdateProfileParams {
   nickname?: string
   avatar?: string | null
   cover?: string | null
+  bio?: string | null
 }
 
 export const authApi = {

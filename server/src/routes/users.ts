@@ -10,17 +10,20 @@ import { thumbsFromRow, mediaFromRow } from '../lib/postImages'
 
 const router = Router()
 
-// ===== PUT /me 修改当前用户资料（昵称 / 头像 / 封面）=====
-// body 可以包含 nickname / avatar / cover 中的任意字段，部分更新
+// ===== PUT /me 修改当前用户资料（昵称 / 头像 / 封面 / 简介）=====
+// body 可以包含 nickname / avatar / cover / bio 中的任意字段，部分更新
+const BIO_MAX_LENGTH = 100
+
 router.put('/me', requireAuth, (req: Request, res: Response) => {
   try {
     const userId = req.userId
     if (!userId) return res.status(401).json({ message: '未登录' })
 
-    const { nickname, avatar, cover } = req.body as {
+    const { nickname, avatar, cover, bio } = req.body as {
       nickname?: string
       avatar?: string | null
       cover?: string | null
+      bio?: string | null
     }
 
     // ===== 字段校验 =====
@@ -48,6 +51,14 @@ router.put('/me', requireAuth, (req: Request, res: Response) => {
         return res.status(400).json({ message: '封面 URL 过长' })
       }
     }
+    if (bio !== undefined && bio !== null) {
+      if (typeof bio !== 'string') {
+        return res.status(400).json({ message: '简介格式错误' })
+      }
+      if (bio.length > BIO_MAX_LENGTH) {
+        return res.status(400).json({ message: `简介不能超过 ${BIO_MAX_LENGTH} 字` })
+      }
+    }
 
     // ===== 动态构造 UPDATE（部分更新）=====
     const updates: string[] = []
@@ -64,6 +75,10 @@ router.put('/me', requireAuth, (req: Request, res: Response) => {
       updates.push('cover = ?')
       params.push(cover)
     }
+    if (bio !== undefined) {
+      updates.push('bio = ?')
+      params.push(bio?.trim() || null)
+    }
 
     if (updates.length === 0) {
       return res.status(400).json({ message: '没有可更新的字段' })
@@ -74,18 +89,60 @@ router.put('/me', requireAuth, (req: Request, res: Response) => {
 
     // ===== 返回更新后的 user（前端 auth store 用来刷新状态）=====
     const user = db
-      .prepare('SELECT id, nickname, avatar, cover FROM users WHERE id = ?')
+      .prepare('SELECT id, nickname, avatar, cover, bio FROM users WHERE id = ?')
       .get(userId) as any
 
     res.json({
       id: user.id,
       nickname: user.nickname,
       avatar: user.avatar,
-      cover: user.cover
+      cover: user.cover,
+      bio: user.bio
     })
   } catch (err: any) {
     console.error('[Update Profile Error]', err)
     res.status(500).json({ message: err.message || '更新失败' })
+  }
+})
+
+// ===== POST /follows/batch-unfollow —— 批量取关 =====
+//
+// 为什么需要批量接口而不是前端循环调 DELETE /:id/follow：
+// 单条取关挂了 writeLimiter（20/min），勾 20 个人批量取关必然撞 429，
+// 最后变成「取关了一半」—— 而且前端根本不知道哪几条成功了。
+// 这里一次请求、一条 SQL、事务内完成，整批要么全成功要么全失败。
+//
+// ⚠️ 必须注册在 /:id/follow 之前：Express 按顺序匹配，
+//    字面量路径若排在动态段后面会被 /:id/... 抢先吃掉。
+router.post('/follows/batch-unfollow', writeLimiter, requireAuth, (req: Request, res: Response) => {
+  try {
+    const me = req.userId
+    if (typeof me !== 'number') return res.status(401).json({ message: '未登录' })
+
+    const { ids } = req.body as { ids?: unknown }
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ message: '请选择要取关的用户' })
+    }
+    if (ids.length > 50) {
+      return res.status(400).json({ message: '一次最多取关 50 人' })
+    }
+    // 逐项校验：宁可整批拒绝，也不要「悄悄跳过几个」造成界面与数据不一致
+    if (!ids.every((id) => typeof id === 'number' && Number.isInteger(id) && id > 0)) {
+      return res.status(400).json({ message: '用户 id 不合法' })
+    }
+
+    const stmt = db.prepare('DELETE FROM follows WHERE follower_id = ? AND followee_id = ?')
+    const removed = db.transaction((userIds: number[]) => {
+      let count = 0
+      for (const id of userIds) count += stmt.run(me, id).changes
+      return count
+    })
+    const count = removed(ids as number[])
+
+    res.json({ removed: count })
+  } catch (err: any) {
+    console.error('[Batch Unfollow Error]', err)
+    res.status(500).json({ message: err.message || '批量取关失败' })
   }
 })
 
@@ -209,7 +266,7 @@ router.get('/me/posts', requireAuth, (req: Request, res: Response) => {
     }
 
     const user = db
-      .prepare('SELECT id, nickname, avatar, cover FROM users WHERE id = ?')
+      .prepare('SELECT id, nickname, avatar, cover, bio FROM users WHERE id = ?')
       .get(userId) as any
 
     if (!user) {
@@ -236,7 +293,8 @@ router.get('/me/posts', requireAuth, (req: Request, res: Response) => {
         id: user.id,
         nickname: user.nickname,
         avatar: user.avatar,
-        cover: user.cover
+        cover: user.cover,
+        bio: user.bio || ''
       },
       scope,
       list: rows.map((row) => ({
@@ -515,6 +573,13 @@ router.get('/:id/relation', optionalAuth, (req: Request, res: Response) => {
  *
  * 列表里的每一项都带上「我是否关注了这个人」，这样列表里的关注按钮
  * 不用再逐行发请求 —— 20 行的列表就是 20 个请求，首屏直接卡住。
+ *
+ * 同样道理，展示所需的其他字段也一次性带全：
+ *   - isFollowedBy（对方是否也关注我）→ 互关标签，回关决策的关键
+ *   - followerCount → 对方影响力，光看笔记数判断不了值不值得回关
+ *   - bio → 一句话简介，列表里唯一能说明「这人是谁」的东西
+ *   - followedAt → 「互相关注 3 天了」这类时间感
+ * 这四项全是相关子查询，20 行规模下开销可忽略，换来的是零 N+1 请求。
  */
 function followList(
   targetId: number,
@@ -531,10 +596,14 @@ function followList(
 
   const rows = db
     .prepare(
-      `SELECT u.id, u.nickname, u.avatar,
+      `SELECT u.id, u.nickname, u.avatar, u.bio,
               (SELECT COUNT(*) FROM posts p WHERE p.user_id = u.id AND p.visibility = 'public') AS post_count,
+              (SELECT COUNT(*) FROM follows fc WHERE fc.followee_id = u.id) AS follower_count,
               EXISTS(SELECT 1 FROM follows mine
-                     WHERE mine.follower_id = @me AND mine.followee_id = u.id) AS is_following
+                     WHERE mine.follower_id = @me AND mine.followee_id = u.id) AS is_following,
+              EXISTS(SELECT 1 FROM follows back
+                     WHERE back.follower_id = u.id AND back.followee_id = @me) AS is_followed_by,
+              f.created_at AS followed_at
        FROM follows f
        JOIN users u ON u.id = ${otherIdCol}
        WHERE ${joinCol} = @target
@@ -552,9 +621,15 @@ function followList(
       id: r.id,
       nickname: r.nickname,
       avatar: r.avatar,
+      bio: r.bio || '',
       postCount: r.post_count,
-      // 未登录时 me = -1，EXISTS 永远为假，正好等于"不显示关注按钮"
-      isFollowing: me !== null ? !!r.is_following : false
+      followerCount: r.follower_count,
+      // SQLite 的 'YYYY-MM-DD HH:mm:ss' 直传给 new Date() 在 Safari 会解析失败，
+      // 统一转 ISO 再出接口（项目其他地方也是这么处理的）
+      followedAt: toISO(r.followed_at),
+      // 未登录时 me = -1，两个 EXISTS 永远为假 —— 关注按钮和互关标签都不显示
+      isFollowing: me !== null ? !!r.is_following : false,
+      isFollowedBy: me !== null ? !!r.is_followed_by : false
     })),
     pagination: { page, pageSize, total, hasMore: offset + rows.length < total }
   }
@@ -621,12 +696,14 @@ router.get('/:id/posts', optionalAuth, (req: Request, res: Response) => {
     }
 
     const user = db
-      .prepare('SELECT id, nickname, avatar, cover, settings FROM users WHERE id = ?')
+      .prepare('SELECT id, nickname, avatar, cover, bio, settings FROM users WHERE id = ?')
       .get(id) as any
 
     if (!user) {
       return res.status(404).json({ message: '用户不存在' })
     }
+    // 简介是公开资料的一部分：关注/粉丝列表和资料卡显示的是同一个 bio，
+    // 这里漏掉的话个人页 refresh 一次简介就没了
 
     /*
      * 隐私：账号设置为「主页不公开」时，**非本人**看不到他的主页。
@@ -670,7 +747,8 @@ router.get('/:id/posts', optionalAuth, (req: Request, res: Response) => {
         id: user.id,
         nickname: user.nickname,
         avatar: user.avatar,
-        cover: user.cover
+        cover: user.cover,
+        bio: user.bio || ''
       },
       scope,
       list: rows.map((row) => ({

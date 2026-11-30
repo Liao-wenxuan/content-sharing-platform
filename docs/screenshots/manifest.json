@@ -1,14 +1,14 @@
 {
-  "capturedAt": "2026-11-28T06:05:03.540Z",
-  "clientSrcHash": "d33c373919b170ced0b290be01891c23075c2906a51d4eedc39ca37dbd91a381",
+  "capturedAt": "2026-11-30T07:12:33.612Z",
+  "clientSrcHash": "703b8724783350694d6ed39beb545e22df2211d4501d76e0b7825823b2095b99",
   "shots": [
     {
       "file": "01-home.jpeg",
-      "bytes": 232508
+      "bytes": 230556
     },
     {
       "file": "02-search.jpeg",
-      "bytes": 227853
+      "bytes": 227250
     },
     {
       "file": "03-detail.jpeg",
@@ -20,7 +20,7 @@
     },
     {
       "file": "06-home-logged-in.jpeg",
-      "bytes": 237801
+      "bytes": 235868
     },
     {
       "file": "07-publish.png",
@@ -28,7 +28,7 @@
     },
     {
       "file": "08-profile.jpeg",
-      "bytes": 189491
+      "bytes": 191049
     },
     {
       "file": "09-messages.png",
@@ -40,7 +40,7 @@
     },
     {
       "file": "12-search-suggest.jpeg",
-      "bytes": 241824
+      "bytes": 240048
     },
     {
       "file": "13-favorites.jpeg",
@@ -48,19 +48,19 @@
     },
     {
       "file": "14-topic.jpeg",
-      "bytes": 233154
+      "bytes": 232770
     },
     {
       "file": "15-follows.jpeg",
-      "bytes": 68372
+      "bytes": 85951
     },
     {
       "file": "16-detail-comments.jpeg",
-      "bytes": 171694
+      "bytes": 171682
     },
     {
       "file": "26-feed-recommend.jpeg",
-      "bytes": 264230
+      "bytes": 220643
     },
     {
       "file": "27-interest.jpeg",
@@ -68,19 +68,19 @@
     },
     {
       "file": "28-image-compress.png",
-      "bytes": 95557
+      "bytes": 95554
     },
     {
       "file": "29-reveal-stagger.png",
-      "bytes": 585643
+      "bytes": 725217
     },
     {
       "file": "30-reveal-done.png",
-      "bytes": 582787
+      "bytes": 724632
     },
     {
       "file": "31-reveal-reduced.png",
-      "bytes": 582787
+      "bytes": 724632
     },
     {
       "file": "32-settings.png",
@@ -89,6 +89,14 @@
     {
       "file": "33-settings-panel.png",
       "bytes": 100645
+    },
+    {
+      "file": "follow-list-enhanced.png",
+      "bytes": 50616
+    },
+    {
+      "file": "follow-stat-card.png",
+      "bytes": 151242
     },
     {
       "file": "profile-tab-stability.png",

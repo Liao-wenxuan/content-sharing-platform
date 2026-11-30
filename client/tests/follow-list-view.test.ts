@@ -25,7 +25,8 @@ vi.mock('@/api/follows', () => ({
     followers: vi.fn(),
     following: vi.fn(),
     follow: vi.fn(),
-    unfollow: vi.fn()
+    unfollow: vi.fn(),
+    batchUnfollow: vi.fn()
   }
 }))
 
@@ -49,9 +50,12 @@ const OTHER = {
   id: 42,
   nickname: '拿铁不加糖',
   avatar: null,
+  bio: '每天一杯手冲',
   postCount: 8,
+  followerCount: 30,
+  followedAt: '2026-01-01T00:00:00.000Z',
   isFollowing: false,
-  isMutual: false
+  isFollowedBy: false
 }
 
 function mkUser(over: Record<string, unknown> = {}) {
@@ -69,6 +73,12 @@ const stubs = {
     template: '<button class="btn-stub" @click="$emit(\'click\')"><slot /></button>'
   },
   'el-avatar': { template: '<span class="avatar-stub"><slot /></span>' },
+  'el-input': {
+    props: ['modelValue'],
+    emits: ['update:modelValue'],
+    template:
+      '<input class="input-stub" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />'
+  },
   'el-tabs': { template: '<div class="tabs-stub"><slot /></div>' },
   'el-tab-pane': { template: '<div class="tab-pane-stub" />' },
   'router-link': { template: '<a><slot /></a>' }
@@ -320,5 +330,151 @@ describe('FollowListView 翻页', () => {
     await flushPromises()
 
     expect(w.findAll('.btn-stub').some((b) => b.text().includes('加载更多'))).toBe(false)
+  })
+})
+
+describe('FollowListView 列表内容与筛选', () => {
+  it('每行展示简介、粉丝数和互关标签，回关决策不靠猜', async () => {
+    api.followers.mockResolvedValue({
+      list: [
+        mkUser({
+          id: 42,
+          nickname: '拿铁不加糖',
+          bio: '每天一杯手冲',
+          followerCount: 30,
+          isFollowedBy: true
+        }),
+        mkUser({ id: 43, nickname: '路人甲', bio: '', followerCount: 2 })
+      ],
+      pagination: { total: 2, hasMore: false }
+    } as any)
+    const w = mountView()
+    await flushPromises()
+
+    const rows = w.findAll('.row')
+    expect(rows[0].text()).toContain('每天一杯手冲')
+    expect(rows[0].text()).toContain('30 粉丝')
+    expect(rows[0].find('.mutual-tag').exists()).toBe(true)
+    // 没互关的人不该挂标签，否则「互相关注」四个字就贬值了
+    expect(rows[1].find('.mutual-tag').exists()).toBe(false)
+  })
+
+  it('搜索昵称或简介，只留下匹配的人', async () => {
+    api.followers.mockResolvedValue({
+      list: [
+        mkUser({ id: 42, nickname: '拿铁不加糖', bio: '咖啡师' }),
+        mkUser({ id: 43, nickname: '健身达人', bio: '每天一杯蛋白粉' })
+      ],
+      pagination: { total: 2, hasMore: false }
+    } as any)
+    const w = mountView()
+    await flushPromises()
+    expect(w.findAll('.row')).toHaveLength(2)
+
+    await w.find('.input-stub').setValue('蛋白粉')
+    await flushPromises()
+    const rows = w.findAll('.row')
+    expect(rows).toHaveLength(1)
+    expect(rows[0].text()).toContain('健身达人')
+  })
+
+  it('「互关」筛选只留下互相关注的人', async () => {
+    api.followers.mockResolvedValue({
+      list: [
+        mkUser({ id: 42, isFollowedBy: true, isFollowing: true }),
+        mkUser({ id: 43, isFollowedBy: false })
+      ],
+      pagination: { total: 2, hasMore: false }
+    } as any)
+    const w = mountView()
+    await flushPromises()
+
+    const mutualChip = w.findAll('.chip').find((c) => c.text() === '互关')!
+    await mutualChip.trigger('click')
+    await flushPromises()
+    expect(w.findAll('.row')).toHaveLength(1)
+    expect(w.findAll('.row')[0].text()).toContain('拿铁不加糖')
+  })
+
+  it('粉丝页的「未回关」筛选：关注了 TA 但 TA 没关注我', async () => {
+    api.followers.mockResolvedValue({
+      list: [
+        mkUser({ id: 42, nickname: '已互关', isFollowedBy: true, isFollowing: true }),
+        mkUser({ id: 43, nickname: '我没回关', isFollowedBy: true, isFollowing: false }),
+        mkUser({ id: 44, nickname: 'TA 没关注我', isFollowedBy: false })
+      ],
+      pagination: { total: 3, hasMore: false }
+    } as any)
+    const w = mountView()
+    await flushPromises()
+
+    const pendingChip = w.findAll('.chip').find((c) => c.text() === '未回关')!
+    await pendingChip.trigger('click')
+    await flushPromises()
+    const rows = w.findAll('.row')
+    expect(rows).toHaveLength(1)
+    expect(rows[0].text()).toContain('我没回关')
+  })
+})
+
+describe('FollowListView 批量取关', () => {
+  /** 批量条只在「自己的关注列表」出现 */
+  function mountOwnFollowing() {
+    useAuthStore().login(ME, 't')
+    route.params.id = '7'
+    route.query.tab = 'following'
+    api.following.mockResolvedValue({
+      list: [mkUser({ id: 42 }), mkUser({ id: 43, nickname: '第二个人' })],
+      pagination: { total: 2, hasMore: false }
+    } as any)
+    api.batchUnfollow.mockResolvedValue({ removed: 2 } as any)
+    const w = mountView()
+    return w
+  }
+
+  it('批量条只在本人关注页出现，粉丝页和别人主页都没有', async () => {
+    const w = mountOwnFollowing()
+    await flushPromises()
+    expect(w.find('.batch-bar').exists()).toBe(true)
+
+    route.query.tab = 'followers'
+    await flushPromises()
+    expect(w.find('.batch-bar').exists()).toBe(false)
+  })
+
+  it('勾选两人 → 一次批量请求，列表和计数按服务端返回值更新', async () => {
+    const w = mountOwnFollowing()
+    await flushPromises()
+
+    const all = w.find('.select-all input')
+    await all.setValue(true)
+    await flushPromises()
+    expect(w.text()).toContain('已选 2 人')
+
+    const batchBtn = w.findAll('.btn-stub').find((b) => b.text() === '批量取关')!
+    await batchBtn.trigger('click')
+    await flushPromises()
+
+    expect(api.batchUnfollow).toHaveBeenCalledTimes(1)
+    expect(api.batchUnfollow).toHaveBeenCalledWith([42, 43])
+    // 单人 unfollow 接口一个都不该调 —— 那就是被限流掐死的旧路径
+    expect(api.unfollow).not.toHaveBeenCalled()
+    expect(w.findAll('.row')).toHaveLength(0)
+    expect(w.find('.total').text()).toBe('0')
+  })
+
+  it('批量请求失败：保留列表和勾选，不假装成功', async () => {
+    const w = mountOwnFollowing()
+    await flushPromises()
+    await w.find('.select-all input').setValue(true)
+    await flushPromises()
+
+    api.batchUnfollow.mockRejectedValue(new Error('429'))
+    const batchBtn = w.findAll('.btn-stub').find((b) => b.text() === '批量取关')!
+    await batchBtn.trigger('click')
+    await flushPromises()
+
+    expect(w.findAll('.row')).toHaveLength(2)
+    expect(w.text()).toContain('批量取关失败')
   })
 })
