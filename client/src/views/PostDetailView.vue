@@ -34,6 +34,7 @@ import { sortComments as sortCommentsByRule, groupReplies } from '@/utils/commen
 import { topicPath } from '@/api/topics'
 import { useAuthStore } from '@/stores/auth'
 import { COMMENT_MAX_LENGTH } from '@/constants'
+import { hasInAppHistory } from '@/utils/navigation'
 import { useRelativeTime } from '@/composables/useRelativeTime'
 import { useFavorite } from '@/composables/useFavorite'
 import { useFollow } from '@/composables/useFollow'
@@ -440,8 +441,28 @@ function avatarText(nickname?: string): string {
   return nickname?.[0]?.toUpperCase() || '?'
 }
 
-function goBack() {
+/**
+ * 回首页 —— 面包屑「发现」、底部「回到发现」、错误态「回到首页」用。
+ * 这三处文案明摆着是回首页，行为必须和文案一致，不能改成 back()：
+ * 从个人页点进来的话 back 会回个人页，点「发现」却回了主页就很怪。
+ */
+function goHome() {
   router.push('/')
+}
+
+/**
+ * 悬浮返回钮「←」用：回到真正的来处。
+ *
+ * 之前这里 write死 push('/')，从个人页点开自己的笔记再返回会被一脚踹回首页，
+ * 而不是回个人页。和 ProfileView 的返回钮统一成「有来处就 back」。
+ *
+ * 为什么不用 history.length > 1：直接打开链接或从外站跳进来时 length 也 >1，
+ * back() 会把人送出站。Vue Router 在 history.state.back 里记着站内来处，
+ * 没有就是真的没有上一页，这时才兜底回首页。
+ */
+function goBack() {
+  if (hasInAppHistory(window.history.state)) router.back()
+  else router.push('/')
 }
 
 // ===== 图片轮播 =====
@@ -473,7 +494,7 @@ watch(
     <!-- 纸面上方一条轻页头：详情页刻意沉浸，但不能连「从哪来 / 这是哪条」
          都不给。统计锚点让互动量不必滚到吸底操作栏才看得见。 -->
     <header v-if="post" class="detail-head">
-      <button type="button" class="crumb" @click="goBack">发现</button>
+      <button type="button" class="crumb" @click="goHome">发现</button>
       <span class="crumb-sep" aria-hidden="true">/</span>
       <span class="crumb-current">{{ post.topicTag || '笔记详情' }}</span>
       <span class="detail-stats">
@@ -488,7 +509,7 @@ watch(
       variant="error"
       :title="errorMsg"
       action="回到首页"
-      @action="goBack"
+      @action="goHome"
     />
 
     <article v-else-if="post" class="note-sheet" :class="{ 'note-sheet--text': !hasMedia }">
@@ -798,7 +819,7 @@ watch(
     <!-- 底部全宽收口：一张纸之外给个明确的结束点，不然纸下沿直接切进页底 -->
     <footer v-if="post" class="detail-foot">
       <span>已经到底了</span>
-      <button type="button" class="crumb" @click="goBack">回到发现</button>
+      <button type="button" class="crumb" @click="goHome">回到发现</button>
     </footer>
   </div>
 </template>

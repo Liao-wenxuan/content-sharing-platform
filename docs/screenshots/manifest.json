@@ -1,14 +1,14 @@
 {
-  "capturedAt": "2026-11-30T07:30:34.309Z",
-  "clientSrcHash": "bbc41321daf5002305e9f6a10a95b570f67a077405043cfb758bcb83d606e8c8",
+  "capturedAt": "2026-12-02T03:19:17.075Z",
+  "clientSrcHash": "148439b19a26dc43818ce4d56a47fcb5061cdf7cf42ce54f6ae60bb2b08c7a65",
   "shots": [
     {
       "file": "01-home.jpeg",
-      "bytes": 230556
+      "bytes": 212925
     },
     {
       "file": "02-search.jpeg",
-      "bytes": 227250
+      "bytes": 227199
     },
     {
       "file": "03-detail.jpeg",
@@ -20,7 +20,7 @@
     },
     {
       "file": "06-home-logged-in.jpeg",
-      "bytes": 235899
+      "bytes": 235888
     },
     {
       "file": "07-publish.png",
@@ -28,7 +28,7 @@
     },
     {
       "file": "08-profile.jpeg",
-      "bytes": 191023
+      "bytes": 191124
     },
     {
       "file": "09-messages.png",
@@ -44,11 +44,11 @@
     },
     {
       "file": "13-favorites.jpeg",
-      "bytes": 172417
+      "bytes": 171737
     },
     {
       "file": "14-topic.jpeg",
-      "bytes": 232770
+      "bytes": 232729
     },
     {
       "file": "15-follows.jpeg",
@@ -56,7 +56,7 @@
     },
     {
       "file": "16-detail-comments.jpeg",
-      "bytes": 171642
+      "bytes": 171658
     },
     {
       "file": "26-feed-recommend.jpeg",
@@ -64,23 +64,23 @@
     },
     {
       "file": "27-interest.jpeg",
-      "bytes": 123430
+      "bytes": 123491
     },
     {
       "file": "28-image-compress.png",
-      "bytes": 95584
+      "bytes": 95505
     },
     {
       "file": "29-reveal-stagger.png",
-      "bytes": 724673
+      "bytes": 744323
     },
     {
       "file": "30-reveal-done.png",
-      "bytes": 724632
+      "bytes": 674597
     },
     {
       "file": "31-reveal-reduced.png",
-      "bytes": 724632
+      "bytes": 674597
     },
     {
       "file": "32-settings.png",
