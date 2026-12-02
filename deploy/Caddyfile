@@ -39,6 +39,9 @@
 	# 首屏 12 张无论串行还是连接复用都要 13s。让 Caddy 直接 file_server 读，
 	# 省掉 Node 这一跳；缓存头这里一并给出，不再依赖 express.static 注入。
 	handle /uploads/* {
+		# 必须去掉 /uploads 前缀，否则 file_server 会把 URL 路径再拼到 root 后面，
+		# 变成 .../uploads/uploads/xxx.png —— 线上实测过，全部 404。
+		uri strip_prefix /uploads
 		root * {$CSP_UPLOAD_ROOT:/srv/csp/repo/server/uploads}
 		header Cache-Control "public, max-age=2592000, immutable"
 		file_server
