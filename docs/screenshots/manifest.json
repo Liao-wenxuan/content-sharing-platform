@@ -1,18 +1,18 @@
 {
-  "capturedAt": "2026-12-02T03:19:17.075Z",
-  "clientSrcHash": "148439b19a26dc43818ce4d56a47fcb5061cdf7cf42ce54f6ae60bb2b08c7a65",
+  "capturedAt": "2026-12-03T02:39:06.395Z",
+  "clientSrcHash": "b1488b2ac4048aac89fc30b3608ba645ea3b24e042f9f8a9ab84c54fef1a7a26",
   "shots": [
     {
       "file": "01-home.jpeg",
-      "bytes": 212925
+      "bytes": 227700
     },
     {
       "file": "02-search.jpeg",
-      "bytes": 227199
+      "bytes": 221739
     },
     {
       "file": "03-detail.jpeg",
-      "bytes": 153046
+      "bytes": 150821
     },
     {
       "file": "04-login.png",
@@ -20,75 +20,75 @@
     },
     {
       "file": "06-home-logged-in.jpeg",
-      "bytes": 235888
+      "bytes": 232970
     },
     {
       "file": "07-publish.png",
-      "bytes": 90957
+      "bytes": 92349
     },
     {
       "file": "08-profile.jpeg",
-      "bytes": 191124
+      "bytes": 188856
     },
     {
       "file": "09-messages.png",
-      "bytes": 84611
+      "bytes": 89250
     },
     {
       "file": "10-settings.png",
-      "bytes": 80551
+      "bytes": 84141
     },
     {
       "file": "12-search-suggest.jpeg",
-      "bytes": 240048
+      "bytes": 236954
     },
     {
       "file": "13-favorites.jpeg",
-      "bytes": 171737
+      "bytes": 165688
     },
     {
       "file": "14-topic.jpeg",
-      "bytes": 232729
+      "bytes": 231404
     },
     {
       "file": "15-follows.jpeg",
-      "bytes": 85951
+      "bytes": 82519
     },
     {
       "file": "16-detail-comments.jpeg",
-      "bytes": 171658
+      "bytes": 167591
     },
     {
       "file": "26-feed-recommend.jpeg",
-      "bytes": 220643
+      "bytes": 217870
     },
     {
       "file": "27-interest.jpeg",
-      "bytes": 123491
+      "bytes": 116374
     },
     {
       "file": "28-image-compress.png",
-      "bytes": 95505
+      "bytes": 95671
     },
     {
       "file": "29-reveal-stagger.png",
-      "bytes": 744323
+      "bytes": 676141
     },
     {
       "file": "30-reveal-done.png",
-      "bytes": 674597
+      "bytes": 675957
     },
     {
       "file": "31-reveal-reduced.png",
-      "bytes": 674597
+      "bytes": 675957
     },
     {
       "file": "32-settings.png",
-      "bytes": 80514
+      "bytes": 84111
     },
     {
       "file": "33-settings-panel.png",
-      "bytes": 100645
+      "bytes": 113023
     },
     {
       "file": "follow-list-enhanced.png",
@@ -97,6 +97,30 @@
     {
       "file": "follow-stat-card.png",
       "bytes": 151242
+    },
+    {
+      "file": "nav-pill-dark-v2.png",
+      "bytes": 9789
+    },
+    {
+      "file": "nav-pill-dark.png",
+      "bytes": 9957
+    },
+    {
+      "file": "nav-pill-light-final.png",
+      "bytes": 9789
+    },
+    {
+      "file": "nav-pill-light-final2.png",
+      "bytes": 9789
+    },
+    {
+      "file": "nav-pill-light.png",
+      "bytes": 9957
+    },
+    {
+      "file": "nav-pill-v2.png",
+      "bytes": 9789
     },
     {
       "file": "profile-back-button.png",

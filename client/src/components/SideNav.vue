@@ -9,12 +9,13 @@
  * ≤768px 整栏隐藏，交给 MobileNav 的底部导航 ——
  * 216px 的常驻左栏在 375 宽下会把内容挤成一条，折叠不了就只能换形态。
  */
-import { computed } from 'vue'
+import { computed, ref, watch, onMounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Compass, EditPen, User, Setting, Star, Collection, Bell } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 import { useWebSocket } from '@/composables/useWebSocket'
 import { useNotifications } from '@/composables/useNotifications'
+import { measurePill, pillStyle, type PillRect } from '@/utils/pill-indicator'
 
 const route = useRoute()
 const router = useRouter()
@@ -96,6 +97,37 @@ function handleCommand(command: string) {
     router.push({ name: 'login', query: { redirect: route.fullPath } })
   }
 }
+
+/**
+ * ===== 药丸指示器（beUI 的 shared layoutId 思路）=====
+ *
+ * 为什么不用 CSS 给 active 项画背景：那样切页时是「旧块消失 + 新块出现」，
+ * 两次突变。这里只放一个绝对定位药丸 DOM，量出 active 项位置写 transform，
+ * 同一个节点从旧项滑到新项 —— 连续运动才是 layoutId 的手感。
+ *
+ * 什么时候要重新量：
+ * - activeMenu 变（切页）
+ * - visibleItems 变（登录/退出，菜单项数量从 5 变 7，所有项位置都挪了）
+ * - 挂载后（首次 DOM 出现）
+ * - 字体加载完（菜单项高度会被字体撑变，此时旧测量值就不准了）
+ */
+const menuRef = ref<{ $el?: HTMLElement } | null>(null)
+const pillRect = ref<PillRect | null>(null)
+const pillComputedStyle = computed(() => pillStyle(pillRect.value))
+
+async function updatePill() {
+  await nextTick()
+  const el = menuRef.value?.$el as HTMLElement | undefined
+  pillRect.value = measurePill(el, activeMenu.value)
+}
+
+watch([activeMenu, visibleItems], updatePill)
+onMounted(() => {
+  void updatePill()
+  // 字体加载会改菜单项高度；fonts.ready 在不支持的浏览器里直接跳过
+  document.fonts?.ready.then(updatePill).catch(() => {})
+  window.addEventListener('resize', updatePill)
+})
 </script>
 
 <template>
@@ -107,8 +139,15 @@ function handleCommand(command: string) {
     </div>
 
     <!-- 主导航 -->
-    <el-menu :default-active="activeMenu" :router="true" class="nav-menu">
-      <el-menu-item v-for="item in visibleItems" :key="item.path" :index="item.path">
+    <el-menu ref="menuRef" :default-active="activeMenu" :router="true" class="nav-menu">
+      <!-- 药丸：同一个 DOM 节点在菜单项之间滑动，不是每项各画一个背景 -->
+      <span class="nav-pill" :style="pillComputedStyle" aria-hidden="true" />
+      <el-menu-item
+        v-for="item in visibleItems"
+        :key="item.path"
+        :index="item.path"
+        :data-nav-index="item.path"
+      >
         <!-- 未读角标挂在图标上（导航角标惯例：贴图标右上），不是挂在文字上——
              后者会把红点推到菜单项中部，看着像飘在半空 -->
         <el-badge
@@ -181,9 +220,38 @@ function handleCommand(command: string) {
 .nav-menu {
   border-right: none;
   flex: 1;
+  /* 药丸以菜单容器为定位参照。el-menu 本身是 ul，position 默认 static */
+  position: relative;
+}
+
+/*
+ * beUI 药丸指示器：一个绝对定位的 span，在菜单项之间 spring 滑动。
+ *
+ * 手感参数走 --spring-snappy（linear() 采样，1.1 过冲后回落），
+ * 不用 cubic-bezier —— 后者表达不了「冲过头再回来」的物理感。
+ * 420ms 对应项目 --dur-medium（内容换场那一档）。
+ *
+ * z-index 0：药丸在底层，菜单项文字/图标在上层。
+ * pointer-events: none：不挡菜单项的点击和 hover。
+ */
+.nav-pill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: var(--radius-sm);
+  background: var(--accent-muted);
+  transition:
+    transform 420ms var(--spring-snappy),
+    height 420ms var(--spring-snappy),
+    opacity var(--dur-fast) ease;
 }
 
 .nav-menu :deep(.el-menu-item) {
+  position: relative;
+  z-index: 1;
   height: 42px;
   line-height: 42px;
   border-radius: var(--radius-sm);
@@ -191,28 +259,34 @@ function handleCommand(command: string) {
   font-size: var(--fs-base);
   font-weight: 500;
   color: var(--text-2);
-  transition:
-    background-color var(--dur-fast) var(--ease-out-expo),
-    color var(--dur-fast) var(--ease-out-expo);
+  transition: color var(--dur-fast) var(--ease-out-expo);
 }
 
 /*
- * 选中态用「左描边 + 强调色文字」，不靠底色。
- *
- * 底色方案（原来 var(--muted)）的问题：一行 42px 高、宽 184px 的块，
- * 填满底色后视觉重量太大，7 个菜单项里只要有一个选中，
- * 整个侧栏的重心就歪了。参照项目用的是 2px 的竖条 ——
- * 更轻，而且「在这里」这件事比「这一块亮了」更明确。
+ * 选中态只改文字（底色交给药丸）。
+ * 之前是「灰底 + 左描边」：药丸滑过来时旧块要消失、新块要出现，
+ * 两个矩形各自突变，看着像闪烁。现在药丸是连续的，文字颜色跟着变即可。
  */
 .nav-menu :deep(.el-menu-item.is-active) {
-  background: var(--surface-2);
+  background: transparent !important;
   color: var(--accent);
   font-weight: 600;
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow: none;
+  /* Element Plus 的 active 态还画了 2px 实线 border-left（不是 box-shadow、
+     也不是 ::before）。药丸接管选中表达后必须清掉，否则左边多一条竖线。 */
+  border-left-color: transparent;
 }
 
+/* Element Plus 给 is-active 画了一条 ::before 左竖条（老设计留下的）。
+   药丸接管选中表达后它就是多余的第三条线，必须显式清掉 ——
+   只改 box-shadow 不管用，那是另一套机制。 */
+.nav-menu :deep(.el-menu-item.is-active::before) {
+  display: none;
+}
+
+/* hover 只变文字，不给背景 —— 否则鼠标准过的那一项会和药丸叠出两块底色 */
 .nav-menu :deep(.el-menu-item:hover) {
-  background: var(--surface-2);
+  background: transparent !important;
   color: var(--text-1);
 }
 

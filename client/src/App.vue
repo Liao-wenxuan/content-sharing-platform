@@ -90,9 +90,26 @@ watch(
         <TopBar />
 
         <main class="content">
-          <ErrorBoundary>
-            <router-view />
-          </ErrorBoundary>
+          <!--
+            内容换页：blur 交叉溶解（beUI 的第三个支柱）。
+            :key 用 fullPath 而不是 path —— 首页「发现 ↔ 关注」只差 query，
+            没有 key 的话 Vue 会复用同一个组件、不触发过渡。
+            mode="out-in"：旧页先淡出、新页再淡入，避免两页叠在同一位置
+            导致滚动高度瞬间翻倍（文档塌/涨会把 scrollTop 压回顶部）。
+          -->
+          <Transition name="page-swap" mode="out-in">
+            <!--
+              必须有一层带 key 的真实 DOM 包裹：ErrorBoundary 正常态是
+              <slot /> 透传（Fragment 无根元素），Transition 拿不到 DOM 节点
+              就没法挂 page-swap-* class —— 实测过，直接包 ErrorBoundary
+              时过渡完全不触发。这层 div 就是过渡的锚点。
+            -->
+            <div :key="route.fullPath" class="page-wrap">
+              <ErrorBoundary>
+                <router-view />
+              </ErrorBoundary>
+            </div>
+          </Transition>
         </main>
       </div>
 
@@ -118,6 +135,39 @@ watch(
 .content {
   flex: 1;
   padding: 24px 24px 48px;
+}
+
+.page-wrap {
+  /* 过渡锚点：让 filter 作用于整页内容，且不改变文档流高度 */
+  will-change: opacity, filter, transform;
+}
+
+/* ===== 内容换页：blur 交叉溶解 =====
+ * 进慢出快：离开 160ms（快，不让旧页赖着），进来 280ms（慢，内容渐显）。
+ * blur 6px 足够让「换了一页」可感知，再大就像加载失败。
+ * 位移 6px 是极轻的方向提示，不抢药丸滑动的戏。
+ * prefers-reduced-motion 由 motion.css 的全局兜底把时长压到 0.01ms。
+ */
+.page-swap-leave-active,
+.page-swap-enter-active {
+  transition:
+    opacity var(--dur-standard) var(--ease-out-expo),
+    filter var(--dur-standard) var(--ease-out-expo),
+    transform var(--dur-standard) var(--ease-out-expo);
+}
+.page-swap-leave-active {
+  transition-duration: var(--dur-fast);
+  transition-timing-function: ease-in;
+}
+.page-swap-leave-to {
+  opacity: 0;
+  filter: blur(6px);
+  transform: translateY(-6px);
+}
+.page-swap-enter-from {
+  opacity: 0;
+  filter: blur(6px);
+  transform: translateY(6px);
 }
 
 .standalone {
