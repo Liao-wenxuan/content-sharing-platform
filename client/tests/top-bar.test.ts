@@ -1,13 +1,12 @@
 /**
- * TopBar 两块交互的挂载级测试
+ * TopBar 的挂载级测试
  *
- * 1. 消息铃铛：未读红点显隐 + 来信时铃铛摆一下
+ * 1. 顶栏结构：只留搜索 + AI（发布/主题/消息/用户菜单都已去重到别处）
  * 2. 搜索建议下拉：↑↓ / Enter / Esc 键盘导航，以及过期响应不覆盖新结果
  *
- * 为什么要挂载而不是只测逻辑：这两块的难点全在「派生状态对不对」——
- * 红点该不该显示取决于 unreadTotal 和登录态，键盘高亮的位置取决于
- * rows 展平后的顺序和 groups 的分组顺序是否一致。这两件事只有在真的
- * 渲染出来、真的按方向键之后才看得出来，纯函数测不到。
+ * 为什么要挂载而不是只测逻辑：搜索的难点全在「派生状态对不对」——
+ * 键盘高亮的位置取决于 rows 展平后的顺序和 groups 的分组顺序是否一致。
+ * 这只有在真的渲染出来、真的按方向键之后才看得出来，纯函数测不到。
  *
  * 依赖全部打桩：REST 客户端、WebSocket、主题、搜索历史、路由。
  * 只留 Element Plus 真实渲染（组件结构本身就是被测对象）。
@@ -204,67 +203,18 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('消息铃铛', () => {
-  it('未读为 0 时红点整个不渲染', () => {
+describe('顶栏结构：一个功能一个入口', () => {
+  it('只渲染搜索框 + AI 入口，发布/主题/铃铛/用户菜单都不在顶栏', () => {
     const w = mountTopBar()
-    // el-badge 是 v-if：0 的时候连 .el-badge__content 都不进 DOM，
-    // 比断言 display:none 更早一步失败
-    expect(w.find('.el-badge__content').exists()).toBe(false)
-  })
-
-  it('有未读时显示数量', async () => {
-    const w = mountTopBar()
-    wsModule.__setUnread(3)
-    await w.vm.$nextTick()
-
-    const badge = w.find('.el-badge__content')
-    expect(badge.exists()).toBe(true)
-    expect(badge.text()).toBe('3')
-  })
-
-  it('未读超过 99 显示 99+', async () => {
-    const w = mountTopBar()
-    wsModule.__setUnread(150)
-    await w.vm.$nextTick()
-    expect(w.find('.el-badge__content').text()).toBe('99+')
-  })
-
-  it('未读增长时铃铛摆一下，700ms 后停', async () => {
-    // 初始未读必须在挂载前给足：watch 挂上之后的每一次变化都会被当成「来信」，
-    // 0 → 1 同样算增长，否则前置动作自己就把铃铛摇上了
-    wsModule.__setUnread(1)
-    const w = mountTopBar()
-    await flushPromises()
-    expect(w.find('[aria-label="消息"]').classes()).not.toContain('bell-swing')
-
-    // 来信：1 → 5
-    wsModule.__setUnread(5)
-    await flushPromises()
-    expect(w.find('[aria-label="消息"]').classes()).toContain('bell-swing')
-
-    vi.advanceTimersByTime(700)
-    await flushPromises()
-    expect(w.find('[aria-label="消息"]').classes()).not.toContain('bell-swing')
-  })
-
-  it('未读没增长（比如自己已读）不摆', async () => {
-    wsModule.__setUnread(5)
-    const w = mountTopBar()
-    await flushPromises()
-
-    wsModule.__setUnread(2) // 变少
-    await flushPromises()
-    expect(w.find('[aria-label="消息"]').classes()).not.toContain('bell-swing')
-  })
-
-  it('没登录时不显示铃铛', () => {
-    pinia = createPinia()
-    setActivePinia(pinia)
-    useAuthStore().logout()
-
-    const w = mountTopBar()
+    expect(w.find('.search-wrap').exists()).toBe(true)
+    expect(w.find('.bar-actions').exists()).toBe(true)
+    // 这四个功能在侧栏 / 设置页各有唯一入口；顶栏再放就是重复入口
+    expect(w.find('.publish-btn').exists()).toBe(false)
+    expect(w.find('[aria-label="切换主题"]').exists()).toBe(false)
     expect(w.find('[aria-label="消息"]').exists()).toBe(false)
-    expect(w.find('[aria-label="切换主题"]').exists()).toBe(true)
+    expect(w.find('.user-trigger').exists()).toBe(false)
+    // 未登录时也不该冒出一个「登录」按钮 —— 侧栏底部才是登录入口
+    expect(w.text()).not.toContain('登录')
   })
 })
 

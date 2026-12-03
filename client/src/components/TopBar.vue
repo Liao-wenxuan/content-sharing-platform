@@ -2,9 +2,15 @@
 /**
  * 桌面端顶部栏
  *
- * 布局：左搜索框（撑满）→ 右「发布」按钮 + 主题切换 + 消息铃铛 + 用户菜单。
- * 用户菜单把「个人主页 / 设置 / 退出」收进 ElDropdown，
- * 避免在窄栏里堆一排图标按钮。
+ * 布局：搜索框（撑满）+ 站内 AI 入口。
+ *
+ * 2026-12-03 精简：原来右侧还有「发布笔记 / 主题切换 / 消息铃铛 / 用户菜单」，
+ * 它们每一个在侧栏或设置页都另有入口 —— 一个功能两个入口，既冗杂又容易
+ * 让人以为是两个不同功能。现在全站遵循「一个功能一个入口」：
+ * 发布 → 侧栏/底栏；主题 → 设置页；消息 → 侧栏；个人/设置/退出 → 侧栏或设置页。
+ *
+ * 通知轮询仍在这里跑：侧栏「消息」项的未读角标要它更新，铃铛 UI 删了
+ * 不等于订阅也删掉。
  *
  * 搜索：输入时下拉给出「笔记 / 话题 / 用户」三类建议，回车进 /search?q=xxx。
  * 搜索词和 URL 双向同步，所以结果页点顶栏的返回 / 后退 / 刷新都不会串味。
@@ -13,102 +19,39 @@
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import {
-  Search,
-  EditPen,
-  Moon,
-  Sunny,
-  ArrowDown,
-  SwitchButton,
-  User,
-  Setting,
-  Bell,
-  Clock,
-  PriceTag,
-  TrendCharts,
-  Delete
-} from '@element-plus/icons-vue'
+import { Search, Clock, PriceTag, TrendCharts, Delete } from '@element-plus/icons-vue'
 import { postsApi, type SuggestResponse } from '@/api/posts'
-import { notificationsApi, type NotificationItem } from '@/api/notifications'
 import { useAuthStore } from '@/stores/auth'
-import { useToastStore } from '@/stores/toast'
-import { useTheme } from '@/composables/useTheme'
 import { useSearchHistory } from '@/composables/useSearchHistory'
-import { useWebSocket } from '@/composables/useWebSocket'
 import { useNotifications } from '@/composables/useNotifications'
 import { topicPath } from '@/api/topics'
 import AiEntry from '@/components/AiEntry.vue'
-import MessageBellPanel from '@/components/MessageBellPanel.vue'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
-const toast = useToastStore()
-const { isDark, toggleTheme } = useTheme()
 const {
   history,
   save: saveHistory,
   remove: removeHistory,
   clear: clearHistory
 } = useSearchHistory()
-const { unreadTotal: chatUnread } = useWebSocket()
-const {
-  unreadCount: notifyUnread,
-  markRead: markNotificationsRead,
-  start: startNotifications,
-  stop: stopNotifications
-} = useNotifications()
+const { start: startNotifications, stop: stopNotifications } = useNotifications()
 
 /**
- * 铃铛上的数字 = 聊天未读 + 通知未读
- *
- * 两路未读的来源不同：聊天靠 WS 的 message 帧 +1，
- * 通知靠服务端推来的 notification 帧（带的是权威未读数，直接覆盖）。
- * 合并成一个数字是因为用户点铃铛进的是同一个页面，
- * 分成「3 · 2」两个数字只会让人以为要点两次。
+ * 通知轮询：铃铛 UI 删了，但侧栏「消息」项的未读角标还需要它。
+ * 这里只管订阅开关，不再拉预览列表（那是铃铛面板独有的）。
  */
-const bellUnread = computed(() => chatUnread.value + notifyUnread.value)
-
-/**
- * 来信时铃铛摆一下。
- * 只在未读「增长」时触发一次 —— 挂着一个循环动画会变成背景噪声，
- * 用户真正需要的是「刚刚有动静」这一个瞬间。
- */
-const bellRinging = ref(false)
-let ringTimer: ReturnType<typeof setTimeout> | undefined
-
-watch(bellUnread, (next, prev) => {
-  if (!(next > prev)) return
-  // 先摘掉 class 再加，否则连续两次未读增长不会重新触发动画
-  bellRinging.value = false
-  nextTick(() => {
-    bellRinging.value = true
-    clearTimeout(ringTimer)
-    ringTimer = setTimeout(() => (bellRinging.value = false), 700)
-  })
-})
-
 onMounted(() => {
-  // 未登录时铃铛整个不渲染，订阅了也没人看。
-  // 预览数据在这里就预取：等用户点开再发请求，慢链路上要干等十秒。
-  if (auth.isLoggedIn) {
-    startNotifications()
-    void loadBellPreview()
-  }
+  if (auth.isLoggedIn) startNotifications()
 })
 
 // 登录 / 登出（含刷新后恢复登录态）时重新决定要不要订阅
 watch(
   () => auth.isLoggedIn,
   (loggedIn) => {
-    if (loggedIn) {
-      startNotifications()
-      void loadBellPreview(true)
-    } else {
-      stopNotifications()
-      bellItems.value = []
-      bellOpen.value = false
-    }
+    if (loggedIn) startNotifications()
+    else stopNotifications()
   }
 )
 
@@ -290,116 +233,6 @@ function onHistoryClear() {
   loadSuggest(keyword.value.trim())
 }
 
-const avatarText = computed(() => auth.user?.nickname?.[0]?.toUpperCase() || '?')
-
-function goPublish() {
-  router.push('/publish')
-}
-
-/**
- * 铃铛下拉预览。
- *
- * 原来点铃铛只做 router.push('/messages')，人已经站在消息页时
- * 那是一次重复导航 —— Vue Router 静默忽略，看上去就是「点了没反应」。
- * 现在 click 由 popover 接管：任何页面点开都有面板，面板里再决定去哪。
- */
-const bellOpen = ref(false)
-const bellItems = ref<NotificationItem[]>([])
-const bellLoading = ref(false)
-const bellError = ref(false)
-let lastBellLoadAt = 0
-let bellReqSeq = 0
-
-/** 网络慢时不能让面板永远转圈：给它一个上限，超时就给出口 */
-function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
-  return Promise.race([
-    p,
-    new Promise<T>((_, reject) => setTimeout(() => reject(new Error('bell timeout')), ms))
-  ])
-}
-
-async function loadBellPreview(force = false) {
-  if (!auth.isLoggedIn) return
-  // 已经有内容就别在每次点开时重新等一遍网络 —— 线上实测这条请求
-  // 偶尔要 8~12 秒，那段时间里「点铃铛」看起来就跟坏了没区别。
-  if (!force && bellItems.value.length && Date.now() - lastBellLoadAt < 60_000) return
-
-  const seq = ++bellReqSeq
-  bellLoading.value = true
-  bellError.value = false
-  try {
-    // 不传 category：铃铛看的是「最近发生了什么」，不是某一个分类。
-    // 也不写回 useNotifications 的单例 list —— 消息页切分类会改那份，
-    // 两边共用一份会在用户切 Tab 时把铃铛内容也换掉。
-    const res = await withTimeout(notificationsApi.list({ page: 1, pageSize: 6 }), 6000)
-    if (seq !== bellReqSeq) return
-    bellItems.value = res?.list ?? []
-    lastBellLoadAt = Date.now()
-  } catch {
-    if (seq !== bellReqSeq) return
-    // 保留旧数据：一次链路抖动不该把已经显示出来的通知清空
-    bellError.value = true
-  } finally {
-    if (seq === bellReqSeq) bellLoading.value = false
-  }
-}
-
-async function markBellRead() {
-  await markNotificationsRead()
-  // 面板是独立数据，标完强制重拉一次，红点和条目才同时落地
-  await loadBellPreview(true)
-}
-
-function closeBell() {
-  bellOpen.value = false
-}
-
-function openBellItem(item: NotificationItem) {
-  closeBell()
-  // 笔记被删 / 关注类通知没有可跳的笔记：去看 TA 的主页，至少有个去处
-  router.push(item.postId ? `/post/${item.postId}` : `/profile/${item.actor.id}`)
-}
-
-/** 已经在目标页时不能再「假装跳一次」：给一个看得见的动作 */
-function alreadyHere(hint: string) {
-  window.scrollTo({ top: 0, behavior: 'smooth' })
-  toast.show(hint, 'info')
-}
-
-function openAllMessages() {
-  closeBell()
-  if (route.path === '/messages' && route.query.tab !== 'chat') {
-    alreadyHere('已经在消息页了')
-    return
-  }
-  router.push('/messages')
-}
-
-function openBellChat() {
-  closeBell()
-  if (route.path === '/messages' && route.query.tab === 'chat') {
-    alreadyHere('已经在聊天页了')
-    return
-  }
-  router.push({ path: '/messages', query: { tab: 'chat' } })
-}
-
-function handleCommand(command: string) {
-  if (command === 'profile') {
-    router.push('/profile/me')
-    return
-  }
-  if (command === 'settings') {
-    router.push('/settings')
-    return
-  }
-  if (command === 'logout') {
-    auth.logout()
-    toast.show('已退出登录', 'success')
-    if (route.meta.requiresAuth) router.push('/')
-  }
-}
-
 // 路由一变就收起面板，避免切页后下拉还挂在旧页面上
 watch(
   () => route.fullPath,
@@ -510,88 +343,10 @@ function onOutsideClick(e: MouseEvent) {
       </Transition>
     </div>
 
+    <!-- 顶栏动作区：只留站内 AI。
+         发布/主题/消息/用户菜单全部去重到侧栏与设置页，见文件头注释。 -->
     <div class="bar-actions">
-      <!-- 站内 AI 入口：点开是「想了解些什么」 -->
       <AiEntry />
-
-      <el-button type="primary" :icon="EditPen" class="publish-btn" @click="goPublish">
-        发布笔记
-      </el-button>
-
-      <el-tooltip :content="isDark ? '切换到浅色' : '切换到深色'" placement="bottom">
-        <el-button
-          class="icon-btn"
-          circle
-          :icon="isDark ? Sunny : Moon"
-          aria-label="切换主题"
-          @click="toggleTheme"
-        />
-      </el-tooltip>
-
-      <!-- 消息：侧栏不再放这一项，改成顶栏铃铛（仅登录态）。
-           click 打开预览面板，而不是直接 push /messages —— 人已经在消息页时
-           重复导航会被静默忽略，看起来就是「按钮坏了」。 -->
-      <el-popover
-        v-if="auth.isLoggedIn"
-        v-model:visible="bellOpen"
-        trigger="click"
-        placement="bottom-end"
-        :width="340"
-        popper-class="message-bell-popper"
-        @show="loadBellPreview()"
-      >
-        <template #reference>
-          <el-badge :value="bellUnread" :hidden="bellUnread === 0" :max="99" class="bell-badge">
-            <el-button
-              :class="['icon-btn', { 'bell-swing': bellRinging }]"
-              circle
-              :icon="Bell"
-              aria-label="消息"
-            />
-          </el-badge>
-        </template>
-        <MessageBellPanel
-          :items="bellItems"
-          :loading="bellLoading"
-          :error="bellError"
-          :notify-unread="notifyUnread"
-          :chat-unread="chatUnread"
-          @open-item="openBellItem"
-          @mark-read="markBellRead"
-          @open-all="openAllMessages"
-          @open-chat="openBellChat"
-        />
-      </el-popover>
-
-      <!-- 已登录：头像下拉 -->
-      <el-dropdown v-if="auth.isLoggedIn" trigger="click" @command="handleCommand">
-        <button type="button" class="user-trigger">
-          <el-avatar :size="32" :src="auth.user?.avatar || undefined" alt="">
-            {{ avatarText }}
-          </el-avatar>
-          <span class="user-name">{{ auth.user?.nickname }}</span>
-          <el-icon class="arrow"><component :is="ArrowDown" /></el-icon>
-        </button>
-        <template #dropdown>
-          <el-dropdown-menu>
-            <el-dropdown-item command="profile" :icon="User">个人主页</el-dropdown-item>
-            <el-dropdown-item command="settings" :icon="Setting">设置</el-dropdown-item>
-            <el-dropdown-item command="logout" :icon="SwitchButton" divided>
-              退出登录
-            </el-dropdown-item>
-          </el-dropdown-menu>
-        </template>
-      </el-dropdown>
-
-      <!-- 未登录：登录按钮 -->
-      <el-button
-        v-else
-        type="primary"
-        plain
-        @click="router.push({ name: 'login', query: { redirect: route.fullPath } })"
-      >
-        登录
-      </el-button>
     </div>
   </header>
 </template>
@@ -752,55 +507,8 @@ function onOutsideClick(e: MouseEvent) {
   gap: 10px;
 }
 
-.publish-btn {
-  font-weight: 600;
-}
-
-.icon-btn {
-  flex-shrink: 0;
-}
-
-.bell-badge :deep(.el-badge__content) {
-  transform: translate(50%, -50%);
-  font-size: var(--fs-2xs);
-  /* keyframes 在全局 motion.css（会话列表的红点共用同一套反馈） */
-  animation: sg-badge-pop var(--dur-standard) var(--spring-snappy);
-}
-
-.user-trigger {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 8px 4px 4px;
-  border: none;
-  border-radius: var(--radius-full);
-  background: transparent;
-  color: var(--foreground);
-  font-size: var(--fs-base);
-  font-family: inherit;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-
-.user-trigger:hover {
-  background: var(--muted);
-}
-
-.user-name {
-  font-weight: 500;
-  max-width: 120px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.arrow {
-  font-size: var(--fs-xs);
-  color: var(--muted-foreground);
-}
-
 /*
- * 窄屏收敛：发布挪到底栏中间那颗圆钮，昵称和下拉箭头让位给搜索框。
+ * 窄屏：搜索框撑满，AI 入口收在右侧。
  * ⚠️ 不要在这里改 height：--top-bar-height 还被详情页 / 会话页 /
  *    收藏页拿去算 sticky 偏移和高度，只改组件高度会让它们全部错位。
  */
@@ -813,20 +521,6 @@ function onOutsideClick(e: MouseEvent) {
   .search-wrap {
     flex: 1 1 auto;
     min-width: 0;
-  }
-
-  .publish-btn,
-  .user-name,
-  .arrow {
-    display: none;
-  }
-
-  .bar-actions {
-    gap: 6px;
-  }
-
-  .user-trigger {
-    padding: 4px;
   }
 }
 </style>
