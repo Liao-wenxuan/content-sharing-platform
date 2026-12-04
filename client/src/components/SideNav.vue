@@ -36,8 +36,10 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { path: '/', label: '发现', icon: Compass },
-  // 和「发现」共用 `/` 这一个 path（只是 query 的差别），见 activeMenu
-  { path: '/?channel=follow', label: '关注', icon: Star, requiresAuth: true },
+  // 2026-12-04：「关注」从关注流改成「我关注的博主列表」。
+  // 小红书语义 —— 点关注先看到人，再点进 TA 的主页；不再是订阅内容流。
+  // path 用占位符 :me，渲染时替换成 auth.user.id（requiresAuth 保证已登录）。
+  { path: '/follows/:me?tab=following', label: '关注', icon: Star, requiresAuth: true },
   { path: '/publish', label: '发布', icon: EditPen, requiresAuth: true },
   { path: '/messages', label: '消息', icon: Bell, requiresAuth: true },
   // 收藏夹管理页：主页「收藏」tab 只管看，整理归类放这里
@@ -46,18 +48,19 @@ const navItems: NavItem[] = [
   { path: '/settings', label: '设置', icon: Setting, requiresAuth: true }
 ]
 
-const visibleItems = computed(() =>
-  navItems.filter((item) => !item.requiresAuth || auth.isLoggedIn)
-)
+/** 把 `/follows/:me` 占位符换成当前用户 id，供菜单渲染和 activeMenu 对齐 */
+const myFollowPath = computed(() => `/follows/${auth.user?.id ?? 0}?tab=following`)
 
-/** 是否停在关注流（发现页的 channel=follow 视图） */
-const isFollowRoute = computed(() => route.path === '/' && route.query.channel === 'follow')
+const visibleItems = computed(() =>
+  navItems
+    .map((item) =>
+      item.path === '/follows/:me?tab=following' ? { ...item, path: myFollowPath.value } : item
+    )
+    .filter((item) => !item.requiresAuth || auth.isLoggedIn)
+)
 
 /**
  * 当前高亮的菜单项。
- *
- * 「发现」和「关注」共用 `/` 这一个 path，只按 path 判会同时高亮两项，
- * 所以 `/` 要单独判 query。
  *
  * 早期版本给 NavItem 加了个 match() 让「发现」优先匹配，
  * 结果发现项的 match 在**所有**非关注路由上都返回 true，
@@ -67,11 +70,11 @@ const isFollowRoute = computed(() => route.path === '/' && route.query.channel =
  */
 const activeMenu = computed(() => {
   const path = route.path
-  if (path === '/') return isFollowRoute.value ? '/?channel=follow' : '/'
+  if (path === '/') return '/'
   if (path.startsWith('/profile')) return '/profile/me'
-  // 粉丝 / 关注列表是从「关注」这一项点进去的下钻页，高亮要跟着回「关注」，
-  // 否则这一页侧栏全灭，看不出自己从哪来
-  if (path.startsWith('/follows')) return '/?channel=follow'
+  // 关注列表页现在就是「关注」入口本身，直接高亮它。
+  // 别人主页的关注列表（/follows/42）也高亮「关注」——语义上仍属关注域。
+  if (path.startsWith('/follows')) return myFollowPath.value
   // 消息页有侧栏入口了，?tab=chat 之类的 query 不影响：菜单 index 只看 path
   if (path.startsWith('/messages')) return '/messages'
   // 笔记详情和搜索的入口不在侧栏，回落高亮「发现」保持连贯

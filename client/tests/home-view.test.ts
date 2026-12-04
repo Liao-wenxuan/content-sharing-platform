@@ -396,52 +396,19 @@ describe('HomeView 推荐流', () => {
   })
 })
 
-describe('HomeView 关注流', () => {
-  beforeEach(() => {
+describe('关注流已移除', () => {
+  it('channel=follow 不再有特殊语义，首页就是发现流', async () => {
     route.query = { channel: 'follow' }
-  })
-
-  it('按 channel=follow 查，而且**不带** category', async () => {
-    mountView()
-    await flushPromises()
-
-    // 关注流里传 category 就是订阅流再按话题筛一遍，没有意义
-    expect(getFeed).toHaveBeenCalledWith({ page: 1, pageSize: 30, channel: 'follow' })
-    expect(getFeed.mock.calls[0][0]).not.toHaveProperty('category')
-  })
-
-  it('频道栏不渲染，换成「关注」标题', async () => {
     const w = mountView()
     await flushPromises()
-
-    expect(w.find('.channel-tabs').exists()).toBe(false)
-    expect(w.find('.follow-title').exists()).toBe(true)
-  })
-
-  it('关注流里切频道不触发请求（频道栏根本没渲染，没地方切）', async () => {
-    mountView()
-    await flushPromises()
-    getFeed.mockClear()
-
-    useHomeTabsStore().category = 'travel'
-    await flushPromises()
-
-    expect(getFeed).not.toHaveBeenCalled()
-  })
-
-  it('切回发现流会重新拉，而且带上 category', async () => {
-    const w = mountView()
-    await flushPromises()
-    getFeed.mockClear()
-    getReco.mockClear()
-
-    route.query = {}
-    await flushPromises()
-
-    // category 是默认的 recommend，所以走的是推荐流而不是时间序
-    expect(getReco).toHaveBeenCalledWith(expect.objectContaining({ category: 'recommend' }))
-    // 两边是独立数据源，必须整页重载而不是把关注流的卡片接在后面
-    expect(w.findAll('.card')).toHaveLength(2)
+    // 关注流删了：频道栏照常渲染，没有「关注」标题，
+    // 请求带 category 而不是 channel。
     expect(w.find('.channel-tabs').exists()).toBe(true)
+    expect(w.find('.follow-title').exists()).toBe(false)
+    // 默认 category=recommend 走 getReco（推荐流），普通频道才走 getFeed；
+    // 两者都不能带 channel —— 关注流已删
+    expect(getReco).toHaveBeenCalled()
+    expect(getReco.mock.calls[0][0]).not.toHaveProperty('channel')
+    expect(getFeed.mock.calls[0]?.[0] ?? {}).not.toHaveProperty('channel')
   })
 })

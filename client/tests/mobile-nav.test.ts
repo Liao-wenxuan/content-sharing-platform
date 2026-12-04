@@ -33,7 +33,7 @@ vi.mock('vue-router', async (importOriginal) => {
 })
 
 vi.mock('@/stores/auth', () => ({
-  useAuthStore: () => ({ isLoggedIn: mocks.isLoggedIn })
+  useAuthStore: () => ({ isLoggedIn: mocks.isLoggedIn, user: { id: 7 } })
 }))
 
 const ElIconStub = defineComponent({
@@ -73,7 +73,8 @@ describe('MobileNav', () => {
 
   const cases: [string, Record<string, unknown>, string][] = [
     ['/', {}, '发现'],
-    ['/', { channel: 'follow' }, '关注'],
+    // 关注流已删：/?channel=follow 只是发现页，高亮「发现」
+    ['/', { channel: 'follow' }, '发现'],
     ['/follows/1', {}, '关注'],
     ['/publish', {}, '发布'],
     ['/messages', {}, '消息'],
@@ -99,10 +100,13 @@ describe('MobileNav', () => {
     })
   }
 
-  it('已登录点「关注」带上 channel 参数', async () => {
+  it('已登录点「关注」进我关注的博主列表（tab=following）', async () => {
     const w = mountNav()
     await w.findAll('.nav-item')[1].trigger('click')
-    expect(mocks.push).toHaveBeenCalledWith({ path: '/', query: { channel: 'follow' } })
+    expect(mocks.push).toHaveBeenCalledWith({
+      path: '/follows/7',
+      query: { tab: 'following' }
+    })
   })
 
   it('未登录点「发布」去登录，并带回跳地址', async () => {
@@ -115,13 +119,13 @@ describe('MobileNav', () => {
     })
   })
 
-  it('未登录点「关注」的回跳地址要保留 query', async () => {
+  it('未登录点「关注」的回跳地址指向关注列表', async () => {
     mocks.isLoggedIn = false
     const w = mountNav()
     await w.findAll('.nav-item')[1].trigger('click')
     expect(mocks.push).toHaveBeenCalledWith({
       name: 'login',
-      query: { redirect: '/?channel=follow' }
+      query: { redirect: '/follows/7?tab=following' }
     })
   })
 

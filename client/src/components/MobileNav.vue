@@ -28,24 +28,27 @@ interface NavItem {
   requiresAuth?: boolean
 }
 
-const items: NavItem[] = [
+const route = useRoute()
+const router = useRouter()
+const auth = useAuthStore()
+
+const followPath = computed(() => `/follows/${auth.user?.id ?? 0}`)
+
+const items = computed<NavItem[]>(() => [
   { key: 'home', label: '发现', icon: Compass, path: '/' },
+  // 2026-12-04：关注 = 我关注的博主列表，不再是订阅内容流
   {
     key: 'follow',
     label: '关注',
     icon: Star,
-    path: '/',
-    query: { channel: 'follow' },
+    path: followPath.value,
+    query: { tab: 'following' },
     requiresAuth: true
   },
   { key: 'publish', label: '发布', icon: EditPen, path: '/publish', requiresAuth: true },
   { key: 'messages', label: '消息', icon: Bell, path: '/messages', requiresAuth: true },
   { key: 'me', label: '我的', icon: User, path: '/profile/me' }
-]
-
-const route = useRoute()
-const router = useRouter()
-const auth = useAuthStore()
+])
 
 /**
  * 高亮按 path 穷举，不用 match() 那种「第一个 true 命中」的写法。
@@ -54,7 +57,8 @@ const auth = useAuthStore()
  */
 const activeKey = computed(() => {
   const p = route.path
-  if (p === '/') return route.query.channel === 'follow' ? 'follow' : 'home'
+  // 关注流已删（2026-12-04），首页就是发现，不再按 channel 分流
+  if (p === '/') return 'home'
   if (p.startsWith('/follows')) return 'follow'
   if (p.startsWith('/publish')) return 'publish'
   // 私信只有 /messages 一个入口（?tab=chat&peer=…），没有 /chat 路由。
@@ -80,9 +84,11 @@ let pulseTimer: ReturnType<typeof setTimeout> | undefined
 
 function isSameTarget(item: NavItem) {
   if (route.path !== item.path) return false
-  // 首页的「发现 / 关注」是同一条 path，靠 query.channel 区分
-  const currentChannel = typeof route.query.channel === 'string' ? route.query.channel : ''
-  return currentChannel === (item.query?.channel ?? '')
+  // 逐项比对 query：关注列表带 tab=following，发现页没有 query。
+  // 早期这里只比 channel（首页发现/关注共用 path 的遗留），
+  // 关注改成独立路由后必须比全部 query，否则点关注永远命中不了。
+  const expected = item.query ?? {}
+  return Object.entries(expected).every(([k, v]) => route.query[k] === v)
 }
 
 function go(item: NavItem) {

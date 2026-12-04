@@ -33,9 +33,6 @@ const homeTabs = useHomeTabsStore()
 const auth = useAuthStore()
 const userSettings = useUserSettings()
 
-/** 关注流 = 发现页的 channel=follow 视图 */
-const isFollowFeed = computed(() => route.query.channel === 'follow')
-
 /**
  * 「推荐」频道走个性化推荐流，其余频道仍是时间倒序。
  *
@@ -43,7 +40,7 @@ const isFollowFeed = computed(() => route.query.channel === 'follow')
  * 在「美食」频道里塞一篇你收藏过的健身笔记，用户会认为频道坏了。
  * 只有「推荐」这个频道本身没有主题约束，才是画像该起作用的地方。
  */
-const isRecommended = computed(() => !isFollowFeed.value && homeTabs.category === 'recommend')
+const isRecommended = computed(() => homeTabs.category === 'recommend')
 
 /**
  * 推荐流的装饰（理由 + 不感兴趣）只在登录态出现。
@@ -134,7 +131,7 @@ async function loadFeed(reset: boolean) {
       page: page.value,
       pageSize: 30,
       // 关注流只传 channel，不传 category：订阅流按时间排，再按话题筛没有意义
-      ...(isFollowFeed.value ? { channel: 'follow' } : { category: homeTabs.category })
+      category: homeTabs.category
     })
     posts.value.push(...data.list)
     hasMore.value = data.pagination.hasMore
@@ -180,9 +177,8 @@ onMounted(() => {
    * 但它让首屏数据**白等一次偏好请求**。偏好是从服务端拉的，
    * 弱网下那是几百毫秒到几秒 —— 用户看到的是一个空页面然后突然有内容。
    *
-   * 落点逻辑本身会决定要不要重定向到关注流，而 `loadFeed` 读的是
-   * `isFollowFeed`（computed），重定向发生时 Vue 会重新渲染并
-   * 由 watch 触发重新加载 —— 不需要在这里等。
+   * 落点逻辑可能重定向到关注列表页（另一个路由），那时本组件会被卸载；
+   * 这里不 await 是为了让发现流先出数据，不受偏好请求拖延。
    */
   void applyDefaultLanding()
   loadFeed(true)
@@ -191,17 +187,12 @@ onMounted(() => {
 /**
  * 按偏好设置「打开首页时落在哪」。
  *
- * ⚠️ 两条必须守住的规则：
+ * 2026-12-04 关注流删除：原来「关掉推荐流」和「默认关注流」都 redirect
+ * 到 `/?channel=follow`，现在改落到「我关注的博主列表」。这两个偏好
+ * 跨前后端有枚举校验，直接改数据层代价大，重定向目标换掉即可，
+ * 语义也说得通：不想看推荐 → 去看你关注的人。
  *
- * ① **只在 URL 上没有 channel 时才重定向**。
- *    用户手动点过「关注」之后带着 `?channel=follow` 回来，那是他的选择，
- *    不能再被偏好覆盖 —— 否则点了关注、刷新一下又跳回推荐，他会以为坏了。
- *
- * ② **用 replace 不是 push**。
- *    push 会往历史里塞一条，用户按「后退」会退回到「同一个首页的另一个频道」，
- *    看起来像卡住了。
- *
- * ③ 关注流要求登录，未登录时按推荐处理 —— 不然会落到一个空页面。
+ * 用 replace 不用 push：push 会往历史塞一条，后退时像卡在原页。
  */
 async function applyDefaultLanding() {
   if (route.query.channel) return
@@ -209,19 +200,15 @@ async function applyDefaultLanding() {
   const { settings, load } = userSettings
   await load()
 
-  if (!settings.value.allowRecommendedFeed) {
-    // 关掉了推荐流：能登录就落关注流，游客只能落普通频道流
-    if (auth.isLoggedIn) {
-      router.replace({ path: '/', query: { channel: 'follow' } })
-      return
-    }
-  } else if (settings.value.defaultFeed === 'follow' && auth.isLoggedIn) {
-    router.replace({ path: '/', query: { channel: 'follow' } })
+  if (
+    auth.isLoggedIn &&
+    (!settings.value.allowRecommendedFeed || settings.value.defaultFeed === 'follow')
+  ) {
+    router.replace({ path: `/follows/${auth.user?.id ?? 0}`, query: { tab: 'following' } })
     return
   }
 
-  // defaultChannel 只在「推荐」这个频道之外有意义：
-  // 落点本来就是推荐流时再切频道属于自相矛盾
+  // defaultChannel 只在「推荐」这个频道之外有意义
   if (
     settings.value.defaultFeed === 'category' &&
     settings.value.defaultChannel !== 'recommend' &&
@@ -231,29 +218,19 @@ async function applyDefaultLanding() {
   }
 }
 
-// 频道切换：只影响发现流，关注流下频道栏根本不渲染
+// 频道切换：重新拉发现流
 watch(
   () => homeTabs.category,
-  () => {
-    if (!isFollowFeed.value) loadFeed(true)
-  }
+  () => loadFeed(true)
 )
-
-// 发现 ⇄ 关注 切换：两边是独立的数据源，必须整页重载
-watch(isFollowFeed, () => loadFeed(true))
 </script>
 
 <template>
   <div class="explore">
     <!-- 频道栏：居中 + 强调色短下划线。关注流不显示（订阅流按时间排，不按话题筛） -->
-    <el-tabs v-if="!isFollowFeed" v-model="homeTabs.category" class="channel-tabs">
+    <el-tabs v-model="homeTabs.category" class="channel-tabs">
       <el-tab-pane v-for="ch in channels" :key="ch.key" :label="ch.label" :name="ch.key" />
     </el-tabs>
-
-    <div v-else class="follow-head">
-      <h1 class="follow-title">关注</h1>
-      <p class="follow-sub">你关注的人发布的新笔记</p>
-    </div>
 
     <EmptyState
       v-if="visibleLoading && visiblePosts.length === 0"
@@ -273,27 +250,9 @@ watch(isFollowFeed, () => loadFeed(true))
       <!-- 关注流空态要给出下一步：没登录就登录，已登录就去发现页找人关注 -->
       <el-empty
         v-if="visiblePosts.length === 0"
-        :description="
-          isFollowFeed
-            ? auth.isLoggedIn
-              ? '你关注的人还没有发过笔记'
-              : '登录后查看你关注的人的更新'
-            : isRecommended
-              ? '还没有可以推荐的内容'
-              : '这个频道还没有内容'
-        "
+        :description="isRecommended ? '还没有可以推荐的内容' : '这个频道还没有内容'"
       >
-        <el-button v-if="!isFollowFeed" type="primary" @click="router.push('/publish')">
-          去发第一篇
-        </el-button>
-        <el-button
-          v-else-if="!auth.isLoggedIn"
-          type="primary"
-          @click="router.push({ name: 'login', query: { redirect: route.fullPath } })"
-        >
-          立即登录
-        </el-button>
-        <el-button v-else type="primary" plain @click="router.push('/')"> 去发现页看看 </el-button>
+        <el-button type="primary" @click="router.push('/publish')"> 去发第一篇 </el-button>
       </el-empty>
 
       <template v-else>
@@ -330,10 +289,10 @@ watch(isFollowFeed, () => loadFeed(true))
       <!--
         主题频道内容少时（彩妆 2 条 / 影视 2 条），一屏就到底，下面大片空白。
         给几个别的频道入口，把「没内容了」变成「换个地方看看」。
-        推荐流/关注流不显示：它们有自己的「换一批」和关注引导。
+        推荐流不显示：它有自己的「换一批」。
       -->
       <div
-        v-if="!isFollowFeed && !isRecommended && visiblePosts.length > 0 && !visibleHasMore"
+        v-if="!isRecommended && visiblePosts.length > 0 && !visibleHasMore"
         class="channel-suggest"
       >
         <p class="suggest-label">这个频道看完了，试试别的</p>
@@ -444,25 +403,6 @@ watch(isFollowFeed, () => loadFeed(true))
   height: 3px;
   border-radius: 2px;
   background: var(--el-color-primary);
-}
-
-/* ===== 关注流标题 ===== */
-.follow-head {
-  padding: 4px 0 22px;
-  text-align: center;
-}
-
-.follow-title {
-  margin: 0;
-  font-size: var(--fs-xl);
-  font-weight: 700;
-  color: var(--foreground);
-}
-
-.follow-sub {
-  margin: 6px 0 0;
-  font-size: var(--fs-sm);
-  color: var(--muted-foreground);
 }
 
 /* ===== 分页 ===== */

@@ -45,7 +45,7 @@ vi.mock('vue-router', async (importOriginal) => {
 })
 
 vi.mock('@/stores/auth', () => ({
-  useAuthStore: () => ({ isLoggedIn: mocks.isLoggedIn })
+  useAuthStore: () => ({ isLoggedIn: mocks.isLoggedIn, user: { id: 7 } })
 }))
 
 /** 消息项的未读角标：和顶栏铃铛共用同一份状态，这里只钉住「合计」这件事 */
@@ -149,7 +149,7 @@ describe('SideNav', () => {
     const wrapper = mountNav()
     expect(indexesOf(wrapper)).toEqual([
       '/',
-      '/?channel=follow',
+      '/follows/7?tab=following',
       '/publish',
       '/messages',
       '/favorites',
@@ -183,12 +183,11 @@ describe('SideNav', () => {
       expect(activeOf(wrapper)).toBe('/')
     })
 
-    it('首页带 channel=follow 时是「关注」，不是「发现」', () => {
-      // 这两项共用 `/` 这一个 path，只按 path 判会同时高亮两个
+    it('关注流 query 已废弃：首页带 channel=follow 仍归「发现」', () => {
+      // 2026-12-04 关注流删除，/?channel=follow 不再是有效入口
       mocks.route.path = '/'
       mocks.route.query = { channel: 'follow' }
-      const wrapper = mountNav()
-      expect(activeOf(wrapper)).toBe('/?channel=follow')
+      expect(activeOf(mountNav())).toBe('/')
     })
 
     it('个人主页归到「我的」（访客态也要有去处）', () => {
@@ -209,9 +208,9 @@ describe('SideNav', () => {
       expect(activeOf(mountNav())).toBe('/messages')
     })
 
-    it('粉丝 / 关注列表回「关注」', () => {
-      mocks.route.path = '/follows/9'
-      expect(activeOf(mountNav())).toBe('/?channel=follow')
+    it('关注列表页高亮「关注」入口', () => {
+      mocks.route.path = '/follows/7'
+      expect(activeOf(mountNav())).toBe('/follows/7?tab=following')
     })
 
     it('笔记详情和搜索回落「发现」', () => {

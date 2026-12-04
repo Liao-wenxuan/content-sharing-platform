@@ -208,17 +208,23 @@ console.log('\n[4] 关注列表 / 粉丝列表方向不能反')
   await page.screenshot({ path: 'shots/follow-list-followers.png' })
 }
 
-console.log('\n[5] 关注流只含已关注的人的笔记')
+console.log('\n[5] 侧栏「关注」= 我关注的博主列表（不是订阅内容流）')
 {
-  await page.goto(`${BASE}/?channel=follow`, { waitUntil: 'networkidle' })
-  await page.waitForTimeout(1000)
-  check('关注流标题可见', await page.locator('.follow-title').isVisible())
-  check('关注流不显示内容频道栏', (await page.locator('.channel-tabs').count()) === 0)
-  const cards = await page.locator('.masonry .card').count()
-  check('有关注内容', cards > 0, cards + ' 张')
+  // 2026-12-04：关注流删了，侧栏关注直接进本人关注列表，
+  // 点列表里的博主进 TA 主页 —— 小红书语义。
+  await page.locator('.el-menu-item[data-nav-index*="/follows/"]').click()
+  await page.waitForTimeout(900)
+  check('进的是关注列表页', new URL(page.url()).pathname === `/follows/${me.id}`, page.url())
+  check('默认 tab=following', new URL(page.url()).searchParams.get('tab') === 'following')
+  check('列表里有我关注的人', (await page.locator('.rows .row').count()) > 0)
   const navActive = await page.locator('.el-menu-item.is-active').innerText()
   check('侧栏高亮「关注」', navActive.includes('关注'), navActive.trim())
   await page.screenshot({ path: 'shots/follow-feed.png' })
+
+  const firstHref = await page.locator('.rows .row-link').first().getAttribute('href')
+  await page.locator('.rows .row-link').first().click()
+  await page.waitForTimeout(900)
+  check('点博主进 TA 主页', new URL(page.url()).pathname === firstHref, page.url())
 }
 
 console.log('\n[6] 切回发现流')
@@ -243,10 +249,16 @@ console.log('\n[7] 取关 → 计数回落，关注流清空')
   const n = Number((await page.locator('.stats .stat-link').nth(1).locator('b').innerText()).trim())
   check('粉丝数回到关注前的基线', n === baselineFollowers, `${baselineFollowers} -> ${n}`)
 
-  await page.goto(`${BASE}/?channel=follow`, { waitUntil: 'networkidle' })
+  await page.goto(`${BASE}/follows/${me.id}?tab=following`, { waitUntil: 'networkidle' })
   await page.waitForTimeout(900)
-  const empty = await page.locator('.el-empty').innerText()
-  check('关注流给出下一步引导', empty.includes('去发现页看看'))
+  const hrefs = await page.locator('.rows .row-link').evaluateAll((els) =>
+    els.map((e) => e.getAttribute('href'))
+  )
+  check(
+    '取关后关注列表不再有那个人',
+    !hrefs.includes(`/profile/${me.targetId}`),
+    hrefs.join(' | ')
+  )
   await page.screenshot({ path: 'shots/follow-empty.png' })
 }
 
