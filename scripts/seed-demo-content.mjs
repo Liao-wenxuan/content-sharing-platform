@@ -106,8 +106,12 @@ function buildContent(post) {
 /** 校验图片存在，并拼成接口要的 URL / 缩略图 URL */
 function mediaFor(post) {
   if (post.video) {
-    const videoUrl = '/uploads/demo/video/demo.mp4'
-    const poster = '/uploads/demo/video/demo-poster.svg'
+    // 2026-12-04：从「一支兔子视频走天下」改成 4 支原创短视频。
+    // post.video 是稳定文件名（coffee/dandelion/desk/seaside），
+    // 不再写死 demo.mp4 —— 5 篇视频笔记放同一段画面太假。
+    const name = post.video === true ? 'demo' : post.video
+    const videoUrl = `/uploads/demo/video/${name}.mp4`
+    const poster = `/uploads/demo/video/${name}-poster.svg`
     if (!existsSync(join(ROOT, 'server', videoUrl))) {
       throw new Error(`视频文件不存在: ${videoUrl}`)
     }

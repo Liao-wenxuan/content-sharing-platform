@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1280" viewBox="0 0 720 1280">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3d4a5c"/><stop offset="1" stop-color="#c9a86a"/>
+    </linearGradient>
+  </defs>
+  <rect width="720" height="1280" fill="url(#g)"/>
+  <circle cx="360" cy="560" r="90" fill="rgba(255,255,255,0.16)"/>
+  <path d="M340 510 L340 610 L425 560 Z" fill="#fff"/>
+  <text x="360" y="720" text-anchor="middle" font-family="sans-serif" font-size="40"
+        fill="rgba(255,255,255,0.92)">风吹散蒲公英</text>
+  <text x="360" y="780" text-anchor="middle" font-family="sans-serif" font-size="24"
+        fill="rgba(255,255,255,0.6)">演示视频 · 原创生成</text>
+</svg>

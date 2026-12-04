@@ -1,18 +1,18 @@
 {
-  "capturedAt": "2026-12-04T03:19:57.291Z",
-  "clientSrcHash": "1d8a4f0edf4637cdc925e916516ec934e8fea6c86865b470dd6a67006cd67e31",
+  "capturedAt": "2026-12-04T04:29:07.879Z",
+  "clientSrcHash": "658e58030ac78c98fb17e1fe243cbdced6c499bcad9f1da58acfb76d08d159ad",
   "shots": [
     {
       "file": "01-home.jpeg",
-      "bytes": 224415
+      "bytes": 189589
     },
     {
       "file": "02-search.jpeg",
-      "bytes": 218503
+      "bytes": 235233
     },
     {
       "file": "03-detail.jpeg",
-      "bytes": 147368
+      "bytes": 180803
     },
     {
       "file": "04-login.png",
@@ -20,67 +20,67 @@
     },
     {
       "file": "06-home-logged-in.jpeg",
-      "bytes": 276735
+      "bytes": 245819
     },
     {
       "file": "07-publish.png",
-      "bytes": 86578
+      "bytes": 86796
     },
     {
       "file": "08-profile.jpeg",
-      "bytes": 179734
+      "bytes": 202830
     },
     {
       "file": "09-messages.png",
-      "bytes": 84040
+      "bytes": 83995
     },
     {
       "file": "10-settings.png",
-      "bytes": 79530
+      "bytes": 79414
     },
     {
       "file": "12-search-suggest.jpeg",
-      "bytes": 273803
+      "bytes": 241128
     },
     {
       "file": "13-favorites.jpeg",
-      "bytes": 148771
+      "bytes": 138933
     },
     {
       "file": "14-topic.jpeg",
-      "bytes": 217324
+      "bytes": 160065
     },
     {
       "file": "15-follows.jpeg",
-      "bytes": 83384
+      "bytes": 83858
     },
     {
       "file": "16-detail-comments.jpeg",
-      "bytes": 158817
+      "bytes": 193312
     },
     {
       "file": "26-feed-recommend.jpeg",
-      "bytes": 214177
+      "bytes": 237651
     },
     {
       "file": "27-interest.jpeg",
-      "bytes": 103826
+      "bytes": 105477
     },
     {
       "file": "28-image-compress.png",
-      "bytes": 91241
+      "bytes": 91249
     },
     {
       "file": "29-reveal-stagger.png",
-      "bytes": 671266
+      "bytes": 671846
     },
     {
       "file": "30-reveal-done.png",
-      "bytes": 671078
+      "bytes": 674298
     },
     {
       "file": "31-reveal-reduced.png",
-      "bytes": 671078
+      "bytes": 674298
     },
     {
       "file": "32-settings.png",
@@ -89,6 +89,10 @@
     {
       "file": "33-settings-panel.png",
       "bytes": 108236
+    },
+    {
+      "file": "feed-with-videos.png",
+      "bytes": 354992
     },
     {
       "file": "follow-list-enhanced.png",

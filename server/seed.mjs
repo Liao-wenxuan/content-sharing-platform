@@ -183,21 +183,42 @@ console.log(`清理编码损坏笔记 ${corrupt.length} 条`)
 // 演示视频随仓库分发在 server/data/（uploads/ 被 gitignore，data/ 没有），
 // seed 时复制进 uploads —— 和「seed:photos 下载图片」是同一个思路：
 // 让 `node seed.mjs` 一条命令之后，演示站就是一个**能直接看**的状态。
-const VIDEO_SRC = path('./data/demo-video.mp4')
+//
+// 2026-12-04：原来只有一支 Big Buck Bunny（demo.mp4），5 篇视频笔记
+// 全放同一段画面，太假。新增 4 支原创生成的短视频，按稳定文件名分发。
 const VIDEO_DIR = UPLOAD_DIR + 'demo/video/'
-const VIDEO_DEST = VIDEO_DIR + 'demo.mp4'
-const VIDEO_POSTER = '/uploads/demo/video/demo-poster.svg'
-if (existsSync(VIDEO_SRC)) {
-  if (!existsSync(VIDEO_DIR)) mkdirSync(VIDEO_DIR, { recursive: true })
-  if (!existsSync(VIDEO_DEST)) {
-    copyFileSync(VIDEO_SRC, VIDEO_DEST)
-    console.log('演示视频已就位：/uploads/demo/video/demo.mp4')
+const VIDEO_ASSETS = [
+  // [源文件名, 目标文件名, 封面文字]
+  ['demo-video.mp4', 'demo.mp4', '演示视频 · Big Buck Bunny (CC-BY)'],
+  ['demo-videos/coffee.mp4', 'coffee.mp4', '燕麦拿铁分层'],
+  ['demo-videos/dandelion.mp4', 'dandelion.mp4', '风吹散蒲公英'],
+  ['demo-videos/desk.mp4', 'desk.mp4', '桌面归位'],
+  ['demo-videos/seaside.mp4', 'seaside.mp4', '海边清晨']
+]
+if (!existsSync(VIDEO_DIR)) mkdirSync(VIDEO_DIR, { recursive: true })
+for (const [srcName, destName, posterLabel] of VIDEO_ASSETS) {
+  const src = path('./data/' + srcName)
+  const dest = VIDEO_DIR + destName
+  if (!existsSync(src)) {
+    console.log(`⚠ server/data/${srcName} 不存在，${destName} 将指向 404`)
+    continue
+  }
+  if (!existsSync(dest)) {
+    copyFileSync(src, dest)
+    console.log(`演示视频已就位：/uploads/demo/video/${destName}`)
   }
   // 海报：视频封面直接给一张 SVG（<video poster> 接受任何图片 URL）
-  if (!existsSync(VIDEO_DIR + 'demo-poster.svg')) {
-    writeFileSync(
-      VIDEO_DIR + 'demo-poster.svg',
-      `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500" viewBox="0 0 800 500">
+  const posterPath = VIDEO_DIR + destName.replace('.mp4', '-poster.svg')
+  if (!existsSync(posterPath)) {
+    // 4 支新视频的封面已经随仓库放在 data/demo-videos/*-poster.svg，直接复制；
+    // 老的 demo.mp4 没有对应文件，就地生成兜底封面。
+    const srcPoster = path('./data/demo-videos/' + destName.replace('.mp4', '-poster.svg'))
+    if (existsSync(srcPoster)) {
+      copyFileSync(srcPoster, posterPath)
+    } else {
+      writeFileSync(
+        posterPath,
+        `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500" viewBox="0 0 800 500">
   <defs>
     <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#1f2430"/>
@@ -208,13 +229,12 @@ if (existsSync(VIDEO_SRC)) {
   <circle cx="400" cy="238" r="52" fill="rgba(255,255,255,0.14)"/>
   <path d="M384 208 L384 268 L436 238 Z" fill="#fff"/>
   <text x="400" y="336" text-anchor="middle" font-family="sans-serif" font-size="24"
-        fill="rgba(255,255,255,0.85)">演示视频 · Big Buck Bunny (CC-BY)</text>
+        fill="rgba(255,255,255,0.85)">${posterLabel}</text>
 </svg>`,
-      'utf8'
-    )
+        'utf8'
+      )
+    }
   }
-} else {
-  console.log('⚠ server/data/demo-video.mp4 不存在，视频演示笔记将指向 404')
 }
 
 // ---------- 3. 演示用户 ----------
@@ -302,27 +322,27 @@ console.log(`关注关系就绪：${followCount} 条`)
 // ---------- 4. 笔记：图片与频道严格对应 ----------
 const POSTS = [
   // 穿搭
-  { tag: '穿搭', c: '衣柜清空后只留这 12 件，胶囊衣橱真的能穿一整年', i: ['d2', 'd14'], u: 0 },
-  { tag: '穿搭', c: '今年最好用的叠穿公式：内搭短 + 廓形外套，直筒裤收尾', i: ['d3'], u: 1 },
-  { tag: '穿搭', c: '小个子避雷指南：这三种裤型真的会显矮', i: ['d4'], u: 2 },
-  { tag: '穿搭', c: '一件风衣的 5 种穿法，通勤和约会都能用上', i: ['d3', 'd2'], u: 5 },
+  { tag: '穿搭', c: '衣柜只剩 12 件｜早上再也没站在衣柜前发呆 😭', i: ['d2', 'd14'], u: 0 },
+  { tag: '穿搭', c: '今年最好用的叠穿公式｜内搭短+廓形外套，直筒裤收尾', i: ['d3'], u: 1 },
+  { tag: '穿搭', c: '155 小个子避雷｜这 3 种裤型真的显矮 10cm', i: ['d4'], u: 2 },
+  { tag: '穿搭', c: '风衣别只配牛仔裤！这 5 套我穿了一整季 🧥', i: ['d3', 'd2'], u: 5 },
 
   // 美食
-  { tag: '美食', c: '3 块钱成本复刻楼下咖啡店的燕麦拿铁，打工人续命神器', i: ['d1'], u: 2 },
-  { tag: '美食', c: '周末备餐：一次做一周的便当，懒人版流程', i: ['d6', 'd5'], u: 3 },
-  { tag: '美食', c: '空气炸锅 15 分钟搞定的夜宵，室友闻到都来敲门', i: ['d7'], u: 0 },
-  { tag: '美食', c: '周末想去这家吃饭，记得提前三天订位', i: ['d8'], u: 4 },
-  { tag: '美食', c: '一周备餐不重样，食材清单一次列清楚', i: ['d5', 'd6'], u: 5 },
+  { tag: '美食', c: '3 块钱复刻楼下 28 的燕麦拿铁｜打工人续命 ☕', i: ['d1'], u: 2 },
+  { tag: '美食', c: '周末备餐 2 小时｜工作日再也没为吃啥搏斗过', i: ['d6', 'd5'], u: 3 },
+  { tag: '美食', c: '空气炸锅 15 分钟夜宵｜香味把室友从房间勾出来', i: ['d7'], u: 0 },
+  { tag: '美食', c: '去了 6 次才敢写｜这家店到底值不值得排队', i: ['d8'], u: 4 },
+  { tag: '美食', c: '一周备餐不重样｜食材清单一次列清楚 🥗', i: ['d5', 'd6'], u: 5 },
 
   // 旅行
-  { tag: '旅行', c: '周末不出城 city walk，这条路线拍照全是机位', i: ['d11'], u: 1 },
-  { tag: '旅行', c: '出差顺便玩了一趟，走过这条白拱廊真的像画', i: ['d13'], u: 4 },
-  { tag: '旅行', c: '住宿必看清单｜踩过三次机场之后我删到只剩 9 件', i: ['d11', 'd13'], u: 3 },
+  { tag: '旅行', c: '不出城 city walk｜这条路线随便拍都是机位 📷', i: ['d11'], u: 1 },
+  { tag: '旅行', c: '走过这条白拱廊｜终于懂为啥有人专程来', i: ['d13'], u: 4 },
+  { tag: '旅行', c: '出差行李越收越轻｜最后固定成这 9 样 🧳', i: ['d11', 'd13'], u: 3 },
 
   // 健身
-  { tag: '健身', c: '久坐党每天 10 分钟，改善圆肩驼背的三个动作', i: ['d24'], u: 0 },
-  { tag: '健身', c: '从 0 开始健身第 30 天，体重和心态的变化都在这', i: ['d25'], u: 5 },
-  { tag: '健身', c: '新手第一周该练什么？健身房器械从上到下给你标好了', i: ['d26'], u: 2 },
+  { tag: '健身', c: '肩颈僵硬别硬扛｜睡前 3 个动作救回来 🧘', i: ['d24'], u: 0 },
+  { tag: '健身', c: '健身满 30 天｜体重只掉 2 斤，但我决定继续', i: ['d25'], u: 5 },
+  { tag: '健身', c: '新手第一次进健身房｜没请私教也练明白了', i: ['d26'], u: 2 },
   { tag: '健身', c: '通勤顺便骑车，风大的时候记得戴头盔', i: ['d27'], u: 1 },
 
   // 职场
@@ -371,6 +391,7 @@ const insertPost = db.prepare(
 )
 const lastId = db.prepare('SELECT last_insert_rowid() AS id')
 const like = db.prepare('INSERT OR IGNORE INTO likes (user_id, post_id) VALUES (?, ?)')
+const favorite = db.prepare('INSERT OR IGNORE INTO favorites (user_id, post_id) VALUES (?, ?)')
 
 let n = 0
 let noImage = 0
@@ -397,23 +418,54 @@ const withImg = db
 // ---------- 视频演示笔记 ----------
 // 独立于上面的 POSTS 循环：media_type/video_url 是新列，走单独一条 INSERT，
 // 失败也不影响前面的图文数据（老库没迁移成功时给出人话提示）。
-if (existsSync(VIDEO_DEST)) {
+//
+// 2026-12-04：4 支不同画面的原创短视频，不再是一支兔子视频改 5 个标题。
+// 标题用小红书风格的「具体场景 + 情绪钩子」。
+// 注意：topic_tag 不用「视频」而用真实频道名。
+// 推荐打分里 topic 命中占大头，tag='视频' 不在任何人的兴趣画像里，
+// 4 支新片会被排到快照 rank 27+（首屏 12 条根本看不到）。
+// 视频是承载形式，不是内容主题 —— 咖啡就该归美食。
+const VIDEO_NOTES = [
+  ['coffee', '美食', '3 块钱的燕麦拿铁｜倒咖啡那一层分层真的看呆了 ☕',
+   '早上试了一次「先冰 → 再燕麦奶 → 最后沿杯壁慢注咖啡」，分层比店里还好看。\n\n拍了 5 秒记录咖啡缓慢沉下去的过程，比成品还让人满足。关键是慢，沿杯壁贴着倒，直接冲进去就变成一整杯颜色了。\n\n成本：黑咖啡 1.5 + 燕麦奶 1.5，楼下同款 28。'],
+  ['dandelion', '旅行', '10 秒短片｜风吹散蒲公英那半秒，我按了录制 🎥',
+   '不是什么大片，就是周末在河边用手机拍的 10 秒。风来的时候蒲公英全散了，那一瞬间突然觉得值得按下录制键。\n\n心得：别急着移动镜头。固定住，让被拍的东西自己动，画面反而更有力量。我一开始追着拍了七八条，全糊了。\n\n没有调色，原声里还有风声和远处车流。这种不完美的现场感，后期加什么滤镜都做不出来。'],
+  ['desk', '家居', '桌面归位那 5 秒｜强迫症看完直接舒适了 🧹',
+   '周末收拾书桌，顺手拍了段归位的视频。\n\n散了一桌的书、笔记本、数据线，一件件放回固定位置的过程，比收拾完的成品还解压。吸引我的不是「整齐」，是每样东西都有自己该在的地方。\n\n收纳方法大家都懂，卡住的是「从哪开始」。我的做法是只收桌面这一层，不碰抽屉——5 分钟能做完的事才容易坚持。'],
+  ['seaside', '旅行', '海边清晨的 5 秒｜浪花声比白噪音还好用 🌊',
+   '出差早起，酒店离海很近，就走过去坐了一会儿。\n\n录了 5 秒：浪花一遍遍推上来又退回去，远处天是粉紫色的。没配乐，原声只有海浪和一点风。后来发现这段比任何白噪音 App 都能让我静下来。\n\n旅行最值钱的不是打卡的景点，是这种计划外的、什么都不用做的清晨。']
+]
+let written = 0
+for (let i = 0; i < VIDEO_NOTES.length; i++) {
+  const [name, tag, title, body] = VIDEO_NOTES[i]
+  if (!existsSync(VIDEO_DIR + name + '.mp4')) continue
   try {
     db.prepare(
       `INSERT INTO posts (user_id, content, topic_tag, visibility, media_type, video_url, video_poster, created_at)
-       VALUES (?, ?, ?, 'public', 'video', ?, ?, datetime('now', '-12 minutes'))`
+       VALUES (?, ?, ?, 'public', 'video', ?, ?, datetime('now', '+${i} minutes'))`
     ).run(
-      userIds[3],
-      '拍了一支 10 秒的短片：风把蒲公英吹散的那一下，值得按下录制键。点开看，有声音。',
-      '视频',
-      '/uploads/demo/video/demo.mp4',
-      VIDEO_POSTER
+      userIds[(i + 1) % userIds.length],
+      title + '\n\n' + body,
+      tag,
+      `/uploads/demo/video/${name}.mp4`,
+      `/uploads/demo/video/${name}-poster.svg`
     )
-    console.log(`已写入 1 条视频笔记（${total + 1} 条总计，其中 ${withImg} 条带图）`)
+    // 热度分：游客视角没有兴趣画像，topic/author 分都是 0，
+    // 纯靠新鲜度会和另外 40 篇同分、被 id 顺序挤到 rank 27+。
+    // 补 5 赞 + 2 收藏让视频进首屏（raw=11 → log1p(11)*3≈7.4 分）。
+    const videoId = lastId.get().id
+    for (let k = 0; k < 5; k++) {
+      like.run(userIds[(k + 1) % userIds.length], videoId)
+    }
+    favorite.run(userIds[1], videoId)
+    favorite.run(userIds[4], videoId)
+    written++
   } catch (e) {
     console.log(`⚠ 视频笔记写入失败（后端 schema 可能没迁移）: ${e.message}`)
+    break
   }
-} else {
-  console.log(`库内共 ${total} 条，其中 ${withImg} 条有配图`)
 }
+if (written) console.log(`已写入 ${written} 条视频笔记（4 支不同画面）`)
+console.log(`库内共 ${total} 条，其中 ${withImg} 条有配图`)
+
 db.close()
