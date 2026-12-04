@@ -236,7 +236,7 @@ describe('FollowListView 行内关注按钮', () => {
     expect(api.follow).toHaveBeenCalledWith(42)
     expect(rowButton(w).text()).toBe('已关注')
     // 不是本地 +1，是服务端说 2 就是 2
-    expect(w.find('.total').text()).toBe('2')
+    expect(w.find('.head-stats').text()).toContain('2')
   })
 
   it('关注失败要回滚按钮状态，不能停在「已关注」骗人', async () => {
@@ -277,7 +277,7 @@ describe('FollowListView 取关', () => {
     // 取关后这行不该还在列表里 —— 它已经不属于「我关注的人」了
     expect(w.findAll('.row')).toHaveLength(1)
     expect(w.findAll('.row-name')[0].text()).toBe('晚风与鹿')
-    expect(w.find('.total').text()).toBe('1')
+    expect(w.find('.head-stats').text()).toContain('1')
   })
 
   it('在「粉丝」列表里取关只翻按钮，不移除行（TA 仍然是别人的粉丝）', async () => {
@@ -296,7 +296,7 @@ describe('FollowListView 取关', () => {
     expect(w.findAll('.row')).toHaveLength(1)
     expect(rowButton(w).text()).toBe('关注')
     // 粉丝列表顶部那个数字是「关注了这个账号的人数」，不是我关注了几个人
-    expect(w.find('.total').text()).toBe('0')
+    expect(w.find('.head-stats').text()).toContain('0')
   })
 })
 
@@ -460,7 +460,7 @@ describe('FollowListView 批量取关', () => {
     // 单人 unfollow 接口一个都不该调 —— 那就是被限流掐死的旧路径
     expect(api.unfollow).not.toHaveBeenCalled()
     expect(w.findAll('.row')).toHaveLength(0)
-    expect(w.find('.total').text()).toBe('0')
+    expect(w.find('.head-stats').text()).toContain('0')
   })
 
   it('批量请求失败：保留列表和勾选，不假装成功', async () => {

@@ -221,14 +221,23 @@ watch([activeTab, targetId], () => load(true))
 
 <template>
   <div class="follow-list">
+    <!-- 页头和消息 / 发布 / 收藏页同一套：标题+副标题在左，统计数字在右，
+         纯文本不套白底卡。之前是「标题内联小数字 + 整行下边框」，
+         和其余页面放一起看明显不是一种页面。 -->
     <div class="head">
-      <h1 class="title">
-        {{ activeTab === 'followers' ? '粉丝' : '关注' }}
-        <span class="total">{{ total }}</span>
-      </h1>
-      <p class="subtitle">
-        {{ activeTab === 'followers' ? '关注了这个账号的所有人' : '这个账号关注的所有人' }}
-      </p>
+      <div class="head-line">
+        <div class="head-copy">
+          <h1 class="title">{{ activeTab === 'followers' ? '粉丝' : '关注' }}</h1>
+          <p class="subtitle">
+            {{ activeTab === 'followers' ? '关注了这个账号的所有人' : '这个账号关注的所有人' }}
+          </p>
+        </div>
+        <div class="head-stats" aria-label="关系概览">
+          <span
+            ><b>{{ total }}</b> {{ activeTab === 'followers' ? '位粉丝' : '位关注' }}</span
+          >
+        </div>
+      </div>
     </div>
 
     <el-tabs :model-value="activeTab" class="tabs">
@@ -359,35 +368,62 @@ watch([activeTab, targetId], () => load(true))
 </template>
 
 <style scoped>
+/* 2026-12-04：铺满可用宽度，和消息 / 发布 / 收藏 / 设置页对齐。
+   之前是 max-width:1080px + margin auto，整页挤在中间一条，
+   从侧栏切过来时明显能看出「这一页不一样」。
+   App.vue 的 .content 已有 24px 顶部留白，这里只留底部，
+   否则标题比其它页低一截（收藏页踩过同样的坑）。 */
 .follow-list {
-  max-width: var(--content-max-width);
-  margin: 0 auto;
-  padding: 24px 0 48px;
+  width: 100%;
+  padding-bottom: 48px;
 }
 
+/* 页头：和消息 / 发布 / 收藏同一套 —— 标题+副标题在左，统计在右，
+   纯文本大数字不套白底卡。不加下边框：Tab 自带的 nav 线就是收口，
+   再叠一条会变成两条平行线（消息页注释里记着这个教训）。 */
 .head {
-  margin-bottom: 4px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--border-soft);
+  margin-bottom: 20px;
+}
+
+.head-line {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.head-copy {
+  min-width: 0;
 }
 
 .title {
   margin: 0;
-  font-size: var(--fs-xl);
+  font-size: var(--fs-display);
   font-weight: 700;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
   color: var(--foreground);
 }
 
-.total {
-  margin-left: 6px;
+.head-stats {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  font-size: var(--fs-xs);
   color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+.head-stats b {
+  margin-right: 3px;
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--foreground);
   font-variant-numeric: tabular-nums;
 }
 
 .subtitle {
   margin: 6px 0 0;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-base);
   color: var(--muted-foreground);
 }
 
@@ -604,6 +640,19 @@ watch([activeTab, targetId], () => load(true))
   text-align: center;
   font-size: var(--fs-xs);
   color: var(--muted-foreground);
+}
+
+/* 窄屏标题和统计并排会挤成一团，和收藏页同断点改成纵向 */
+@media (max-width: 860px) {
+  .head-line {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .head-stats {
+    align-self: stretch;
+  }
 }
 
 @media (max-width: 640px) {
