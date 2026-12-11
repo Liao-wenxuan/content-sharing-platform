@@ -138,7 +138,19 @@ watch(
 }
 
 .page-wrap {
-  /* 过渡锚点：让 filter 作用于整页内容，且不改变文档流高度 */
+  /*
+   * 过渡锚点：让 filter 作用于整页内容，且不改变文档流高度。
+   *
+   * 2026-12-11：will-change 不再常驻。常驻会让这层永远占着一个 GPU 合成层，
+   * 移动端一屏几十张卡全在层里重采样，掉帧的根源就在这。
+   * 改成只在过渡真正开始的那一刻挂（见下方 enter-active / leave-active），
+   * 过渡结束浏览器自动回收 — 合成层只在需要的 160ms 内存在。
+   */
+}
+
+/* 只在过渡期间提升为合成层，结束后释放 */
+.page-swap-enter-active,
+.page-swap-leave-active {
   will-change: opacity, filter, transform;
 }
 
@@ -181,6 +193,27 @@ watch(
 @media (max-width: 768px) {
   .content {
     padding: 16px 12px calc(76px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /*
+   * 移动端 tab 切换不丝滑的根因（2026-12-11）：
+   * 1) 整页 blur(6px) 要在移动端 GPU 上对整屏像素做高斯模糊 —— 掉帧大户；
+   * 2) out-in 串行：旧页淡出 160ms + 新页淡入 280ms = 440ms 的空窗，
+   *    用户点了 tab 后先看着空白，才慢慢显出新页，主观上就是「卡」。
+   *
+   * 移动端改成：不模糊、不位移，只做极短的透明度交叉。
+   * 时长压到 90ms（--dur-instant），一次切换总耗时 180ms，体感接近即时。
+   * 桌面端保留 blur + 原时长 —— 桌面 GPU 扛得住，那套动效是设计的一部分。
+   */
+  .page-swap-enter-active,
+  .page-swap-leave-active {
+    transition: opacity var(--dur-instant) linear !important;
+  }
+
+  .page-swap-leave-to,
+  .page-swap-enter-from {
+    filter: none !important;
+    transform: none !important;
   }
 }
 </style>

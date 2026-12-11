@@ -139,9 +139,21 @@ describe('封面可见性闸门', () => {
     expect(imgs.filter((img) => img.attributes('src'))).toHaveLength(30)
   })
 
-  it('loading="lazy" 仍在，作为第二道保险', async () => {
+  it('首屏封面用 eager + high 优先级，其余保持 lazy', async () => {
+    // 2026-12-11：首屏图是 LCP 候选，写死 lazy 会让浏览器先做视口判定（约一帧），
+    // 弱网 + 高 RTT 下累计几百毫秒。首屏行改 eager + fetchpriority=high，
+    // 让数据一到就并发下载；视口外的仍靠闸门 + lazy 兜底，不灌水。
     const wrapper = mountGrid()
     await flushPromises()
-    expect(wrapper.find('img.sg-img').attributes('loading')).toBe('lazy')
+
+    const imgs = wrapper.findAll('img.sg-img')
+    const eager = imgs.filter((img) => img.attributes('loading') === 'eager')
+    const lazy = imgs.filter((img) => img.attributes('loading') === 'lazy')
+    // 只断言结构关系，不写死列数 —— EARLY_ROWS=2 × 实际列数才是 eager 数量
+    expect(eager.length).toBeGreaterThan(0)
+    expect(eager.length).toBeLessThan(imgs.length) // 首屏只是少数，其余仍 lazy
+    expect(eager.every((img) => img.attributes('fetchpriority') === 'high')).toBe(true)
+    expect(lazy.length).toBeGreaterThan(0)
+    expect(lazy.every((img) => !img.attributes('fetchpriority'))).toBe(true)
   })
 })

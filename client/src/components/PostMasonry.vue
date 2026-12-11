@@ -189,6 +189,15 @@ function lazySupported(): boolean {
   return typeof IntersectionObserver !== 'undefined'
 }
 const activated = ref(new Set<number>())
+/**
+ * 首屏前两行的 id（2026-12-11）。
+ * 这两张是 LCP 候选，必须在 DOM 渲染出来那一刻就并发下载：
+ * 写成 loading="lazy" 会让浏览器先做一次「是否在视口」的判定（约一帧），
+ * 再决定发不发请求 —— 弱网 + 高 RTT 下这一帧叠加起来就是几百毫秒。
+ * 单独存一份集合，是为了让 fetchpriority=high 只给真正首屏的几张，
+ * 不把 IO 放行的十几张全标成 high 造成带宽互抢。
+ */
+const earlyCoverIds = ref(new Set<number>())
 const observedEls = new Set<Element>()
 let imageObserver: IntersectionObserver | null = null
 
@@ -209,6 +218,11 @@ function shouldLoadCover(postId: number): boolean {
   return !lazySupported() || activated.value.has(postId)
 }
 
+/** 首屏图：跳过浏览器 lazy 判定 + 高优先级，让 LCP 图尽早并发下载 */
+function isEarlyCover(postId: number): boolean {
+  return earlyCoverIds.value.has(postId)
+}
+
 function scanCovers() {
   if (!gridRef.value || !imageObserver) return
   for (const el of gridRef.value.querySelectorAll<HTMLElement>('[data-cover-id]')) {
@@ -227,6 +241,9 @@ watch(
     const early: number[] = []
     for (const col of cols) for (const item of col.slice(0, EARLY_ROWS)) early.push(item.post.id)
     activateCovers(early)
+    // 每次分列重算首屏行：切频道 / 换一批后 posts 换了，旧的高优先级 id 已失效。
+    // resize 时重算也无害 —— 新布局里排在前面的本来就是当前可见的卡。
+    earlyCoverIds.value = new Set(early)
     await nextTick()
     scanCovers()
   },
@@ -372,7 +389,8 @@ function markCoverBroken(postId: number) {
               :src="shouldLoadCover(item.post.id) ? coverSrc(item.post) : undefined"
               :alt="`${item.post.author?.nickname} 的笔记封面`"
               :data-cover-id="item.post.id"
-              loading="lazy"
+              :loading="isEarlyCover(item.post.id) ? 'eager' : 'lazy'"
+              :fetchpriority="isEarlyCover(item.post.id) ? 'high' : undefined"
               @load="markImageLoaded(item.post.id)"
               @error="markCoverBroken(item.post.id)"
             />

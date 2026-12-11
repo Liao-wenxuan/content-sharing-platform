@@ -69,8 +69,13 @@ export function useFeed(category: () => string) {
   })
 
   async function fetchPage(reset: boolean) {
+    // 2026-12-11：reset 不再立刻清空 items。
+    // 原来这里先 items.value = []，触发骨架屏 → 数据回来再铺满，
+    // 用户切频道时看到的是「旧内容消失 → 空白 → 新内容」三段式，主观上就是卡顿。
+    // 改成保留旧列表直到新数据到达：切频道时旧卡片稳定留在原位，
+    // 新数据一到整体替换，视觉上是一次交叉而非闪烁。
+    // 首次加载时 items 本来就是空的，骨架屏照常显示 —— 不受影响。
     if (reset) {
-      items.value = []
       sessionId.value = null
       nextCursor.value = null
     }
@@ -91,11 +96,15 @@ export function useFeed(category: () => string) {
           sessionId: sessionId.value,
           cursor: reset ? 0 : nextCursor.value
         }))
-      // 防御性去重：服务端已经保证不重，但这里是「唯一一份已经渲染出来的列表」，
-      // 万一哪天服务端改出重叠，页面上出现两张一样的卡片比重复请求更难解释
-      const known = new Set(items.value.map((i) => i.post.id))
-      const fresh = data.items.filter((i) => !known.has(i.post.id))
-      items.value = [...items.value, ...fresh]
+      // reset 用新数据整体替换（不清旧列表等我方数据到齐）；
+      // loadMore 才走追加 + 去重。两条路分开，避免把「换频道」误当成分页。
+      if (reset) {
+        items.value = data.items
+      } else {
+        const known = new Set(items.value.map((i) => i.post.id))
+        const fresh = data.items.filter((i) => !known.has(i.post.id))
+        items.value = [...items.value, ...fresh]
+      }
 
       sessionId.value = data.sessionId
       nextCursor.value = data.nextCursor

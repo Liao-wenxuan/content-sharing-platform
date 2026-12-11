@@ -119,7 +119,9 @@ async function loadFeed(reset: boolean) {
 
   if (reset) {
     page.value = 1
-    posts.value = []
+    // 2026-12-11：不再立刻清空 posts。切频道时保留旧卡片，
+    // 新数据回来后整体替换，避免「旧内容消失 → 空白 → 新内容」的闪烁。
+    // 首次加载 posts 本来就是空的，骨架屏照常显示。
   }
 
   loading.value = reset
@@ -133,7 +135,9 @@ async function loadFeed(reset: boolean) {
       // 关注流只传 channel，不传 category：订阅流按时间排，再按话题筛没有意义
       category: homeTabs.category
     })
-    posts.value.push(...data.list)
+    // reset 整体替换（保留旧内容直到此刻，避免闪烁）；loadMore 追加
+    if (reset) posts.value = data.list
+    else posts.value.push(...data.list)
     hasMore.value = data.pagination.hasMore
   } catch (err: any) {
     errorMsg.value = err?.response?.data?.message || '加载失败'
