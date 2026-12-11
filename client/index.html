@@ -62,6 +62,42 @@
               .then(function (r) {
                 return r.ok ? r.json() : null
               })
+              .then(function (data) {
+                /*
+                 * 2026-12-11：首屏图抢跑。
+                 *
+                 * 光预取 feed 数据不够 —— 图片 URL 只有接口回来才知道，
+                 * 而 <img> 要等 entry chunk 下载完 + Vue 挂载才渲染出来。
+                 * 线上实测：接口 8.5s 完成，首张图 12.2s 才发起，中间 3.6s
+                 * 全是在等 JS，网络那段时间是闲着的。
+                 *
+                 * 这里在接口返回的瞬间就把前几张封面注入 <link rel=preload>，
+                 * 让图片和 JS 并行下载，不等 Vue。useFeed 之后认领同一份数据、
+                 * 渲染出的 <img src> 会命中浏览器预加载缓存，不会重复请求。
+                 *
+                 * 只取 6 张（约等于首屏，375 宽下 2 行）：再多就是在抢带宽。
+                 */
+                try {
+                  var items = (data && data.items) || []
+                  for (var i = 0; i < Math.min(items.length, 6); i++) {
+                    var post = items[i].post || {}
+                    var url =
+                      (post.imageThumbs && post.imageThumbs[0]) ||
+                      post.videoPoster ||
+                      (post.imageUrls && post.imageUrls[0])
+                    if (typeof url !== 'string' || url.charAt(0) !== '/') continue
+                    var link = document.createElement('link')
+                    link.rel = 'preload'
+                    link.as = 'image'
+                    link.href = url
+                    link.fetchPriority = 'high'
+                    document.head.appendChild(link)
+                  }
+                } catch (e) {
+                  /* 预加载只是加速，失败不影响喂给 useFeed 的数据 */
+                }
+                return data
+              })
               .catch(function () {
                 return null
               })
